@@ -1,13 +1,13 @@
 /* =========================================================
    Universal Video Player  —  player.js
-   - HLS / DASH / MP4 / WebM / MKV / MP3 / TeraBox & share links
+   - Direct CDN HLS / DASH / MP4 / WebM / MKV / MP3 / TeraBox
+   - Zero server video bandwidth (streams directly from CDN)
    - Gestures: seek, volume, brightness, multi-tap skip
-   - Fallbacks: proxy retry -> iframe (WebView) -> open in browser
    ========================================================= */
 
 const CONFIG = {
     createEndpoint: "/create",          // backend: POST {url} -> {play_url, file}
-    proxyEndpoint: "/proxy?url=",       // optional CORS proxy (ignored if missing)
+    proxyEndpoint: "",                  // disabled so video streams directly from TeraBox CDN
     timeout: 20000,                     // ms to wait for a source to become ready
     skipStep: 10,                       // seconds per extra tap
     swipeSeekSpan: 90,                  // full-width swipe = 90 sec
@@ -199,7 +199,14 @@ function playEngine(url, kind, token) {
 
                     if (Hls && Hls.isSupported()) {
                         let netRetry = 0, mediaRetry = 0;
-                        hls = new Hls({ enableWorker: true, maxBufferLength: 60, lowLatencyMode: false });
+                        hls = new Hls({
+                            enableWorker: true,
+                            maxBufferLength: 60,
+                            lowLatencyMode: false,
+                            xhrSetup: function (xhr) {
+                                xhr.withCredentials = false;
+                            }
+                        });
                         hls.loadSource(url);
                         hls.attachMedia(video);
                         hls.on(Hls.Events.MANIFEST_PARSED, ok);
@@ -300,7 +307,7 @@ async function autoplay() {
     }
 }
 
-/** Tries direct URL, then proxy; rejects if all fail. */
+/** Plays directly from CDN URL; rejects if it fails. */
 async function tryStream(url, kind, token) {
     const candidates = [url];
     if (CONFIG.proxyEndpoint && !url.startsWith(location.origin))
@@ -421,7 +428,6 @@ async function startPlayer() {
                 return autoplay();
             } catch {
                 if (token !== session) return;
-                // Try the other engines, then the WebView fallback
                 for (const k of ["native", "hls"]) {
                     try {
                         await tryStream(resolved.play_url, k, token);
