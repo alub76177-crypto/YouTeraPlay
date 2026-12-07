@@ -1,12 +1,10 @@
 #!/usr/bin/env python3
 
 """
-YouTeraPlay - TeraBox Direct CDN HLS Player
-Your Videos, Your Player.
+YouTeraPlay - TeraBox Direct CDN HLS Player           Your Videos, Your Player.
 """
 
-import json
-import os
+import json                                           import os
 import re
 import time
 import secrets
@@ -134,7 +132,7 @@ def valid_share_url(url):
         allowed = (
             "terabox.com",
             "terabox.app",
-            "1024tera.com"
+            "1024terabox.com"
         )
 
         return any(
