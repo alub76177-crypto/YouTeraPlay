@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#090914">
+
+    <title>YouTeraPlay - Your Videos, Your Player</title>
+
+    <link rel="stylesheet" href="/static/style.css">
+
+    <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+</head>
+<body>
+
+<header class="header">
+    <a href="/" class="logo">
+        <span class="logo-icon">▶</span>
+        YouTera<span>Play</span>
+    </a>
+
+    <div class="header-label">M3U8 PLAYER</div>
+</header>
+
+<main class="container">
+
+    <section class="hero">
+        <div class="badge">YOUR PERSONAL VIDEO PLAYER</div>
+
+        <h1>Play your videos.<br>
+            <span>Without limits.</span>
+        </h1>
+
+        <p>Paste your TeraBox share link and enjoy your video
+           directly in our player.</p>
+
+        <div class="input-box">
+            <input
+                type="url"
+                id="videoUrl"
+                placeholder="Paste your TeraBox share link here..."
+                autocomplete="off"
+            >
+
+            <button id="playButton">
+                <span>▶</span> Play Video
+            </button>
+        </div>
+
+        <div id="status" class="status">
+            Supported format: TeraBox share links
+        </div>
+    </section>
+
+    <section class="player-section">
+
+        <div class="player-heading">
+            <h2>Video Player</h2>
+            <span class="live-badge">● READY</span>
+        </div>
+
+        <div class="video-container" id="videoContainer">
+
+            <video
+                id="videoPlayer"
+                controls
+                playsinline
+                preload="metadata">
+            </video>
+
+            <div class="player-placeholder" id="placeholder">
+                <div class="play-icon">▶</div>
+                <h3>Your video will appear here</h3>
+                <p>Paste a TeraBox link above to get started.</p>
+            </div>
+
+            <div class="loading-overlay" id="loading">
+                <div class="spinner"></div>
+                <p>Preparing your video...</p>
+            </div>
+
+        </div>
+
+        <div class="video-info">
+            <div>
+                <h3 id="videoTitle">No video selected</h3>
+                <p>Powered by YouTeraPlay</p>
+            </div>
+            <span class="format-badge">HLS / M3U8</span>
+        </div>
+
+    </section>
+
+    <footer>
+        <p>© 2026 YouTeraPlay. Your Videos, Your Player.</p>
+    </footer>
+
+</main>
+
+<script src="/static/player.js"></script>
+
+</body>
+</html>
