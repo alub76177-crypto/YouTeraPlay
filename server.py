@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 
 """
-YouTeraPlay - TeraBox Direct CDN HLS Player
-Zero server video bandwidth: segments stream directly from TeraBox CDN.
+YouTeraPlay - TeraBox HLS Player via Cloudflare Edge Worker
+Zero server video bandwidth: segments stream via Cloudflare Worker.
 """
 
 import json
@@ -50,6 +50,12 @@ PORT = int(os.environ.get("PORT", "8000"))
 
 COOKIE_RAW = os.environ.get("TERABOX_COOKIE", "")
 PUBLIC_BASE = os.environ.get("PUBLIC_BASE", "").rstrip("/")
+
+# Cloudflare Worker proxy URL (handles .ts chunks with Cookie + Referer + CORS)
+CF_WORKER_PROXY = os.environ.get(
+    "CF_WORKER_PROXY",
+    "https://youteraplay.alub76177.workers.dev/?url="
+).strip()
 
 PLAYLIST_TTL = int(os.environ.get("PLAYLIST_TTL", "2700"))
 
@@ -177,7 +183,6 @@ def get_json(sess, url, cookie, ua=UA_MOBILE):
 
 
 def get_text_with_final_url(sess, url, cookie, referer):
-    """Fetches M3U8 text and returns (text, final_effective_url) for direct CDN resolution."""
     try:
         r = sess.get(
             url,
@@ -405,7 +410,7 @@ def resolve(sess, share_url, cookie, name_filter=None, fs_id=None, pwd=None):
 
 
 # ============================================================
-# STREAMING URL & DIRECT CDN M3U8 REWRITER
+# STREAMING URL & WORKER REWRITER
 # ============================================================
 
 def streaming_url(domain, quality, shareid, uk, sign, ts, fs_id):
@@ -430,11 +435,10 @@ def streaming_url(domain, quality, shareid, uk, sign, ts, fs_id):
     return u
 
 
-def absolutize_m3u8_direct(text, effective_m3u8_url):
+def rewrite_m3u8_via_worker(text, effective_m3u8_url):
     """
-    Converts any relative .ts / sub-playlist paths inside the M3U8 into
-    direct TeraBox CDN URLs so the browser streams directly from TeraBox
-    without touching our server bandwidth.
+    Rewrites .ts segment URLs inside M3U8 to route through the Cloudflare Worker
+    so TeraBox gets Cookie + Referer and browser gets CORS headers, with 0 server bandwidth.
     """
     out = []
     for line in text.splitlines():
@@ -446,13 +450,14 @@ def absolutize_m3u8_direct(text, effective_m3u8_url):
             if 'URI="' in s:
                 start = s.index('URI="') + 5
                 end = s.index('"', start)
-                orig_uri = s[start:end]
-                abs_uri = urljoin(effective_m3u8_url, orig_uri)
-                out.append(s[:start] + abs_uri + s[end:])
+                abs_uri = urljoin(effective_m3u8_url, s[start:end])
+                proxied = f"{CF_WORKER_PROXY}{enc(abs_uri)}" if CF_WORKER_PROXY else abs_uri
+                out.append(s[:start] + proxied + s[end:])
             else:
                 out.append(line)
         else:
-            out.append(urljoin(effective_m3u8_url, s))
+            abs_url = urljoin(effective_m3u8_url, s)
+            out.append(f"{CF_WORKER_PROXY}{enc(abs_url)}" if CF_WORKER_PROXY else abs_url)
     return "\n".join(out)
 
 
@@ -482,7 +487,7 @@ def playlist_meta(text):
 
 
 def fetch_playlist(sess, r, surl, cookie, q_pref=None, domains=None):
-    # Priority: 480 first, then 360 (unless q_pref overrides)
+    # Priority: 480 first, fallback to 360
     order = ["M3U8_AUTO_480", "M3U8_AUTO_360"]
 
     if q_pref:
@@ -501,10 +506,10 @@ def fetch_playlist(sess, r, surl, cookie, q_pref=None, domains=None):
             )
             body, final_url = get_text_with_final_url(sess, url, cookie, referer)
             if body and is_full_playlist(body):
-                direct_body = absolutize_m3u8_direct(body, final_url or url)
-                n, d = playlist_meta(direct_body)
-                log_line(f"HLS {quality} @{dom}: {n} segments, {d}s (Direct CDN)")
-                return quality, direct_body
+                worker_body = rewrite_m3u8_via_worker(body, final_url or url)
+                n, d = playlist_meta(worker_body)
+                log_line(f"HLS {quality} @{dom}: {n} segments, {d}s (CF Worker)")
+                return quality, worker_body
 
             log_line(f"HLS {quality} @{dom}: playlist unavailable")
             time.sleep(0.3)
@@ -804,7 +809,6 @@ class Handler(BaseHTTPRequestHandler):
         pwd = (p.get("pwd") or "").strip()
         name_filter = (p.get("file") or "").strip() or None
         fs_id = (p.get("fs_id") or "").strip() or None
-        # Default priority is 480 -> 360 when q is not explicitly passed
         q_pref = (p.get("q") or "").strip() or None
 
         if not url:
@@ -905,7 +909,7 @@ class Handler(BaseHTTPRequestHandler):
                 502
             )
 
-        log_line(f"fast_stream served: {len(text) // 1024} KB (Direct CDN playlist)")
+        log_line(f"fast_stream served: {len(text) // 1024} KB (CF Worker playlist)")
         return self.send_text(text, "application/vnd.apple.mpegurl")
 
 
