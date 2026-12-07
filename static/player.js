@@ -1,3 +1,10 @@
+/* =========================================================
+   Universal Video Player  —  player.js
+   - HLS / DASH / MP4 / WebM / MKV / MP3 / TeraBox & share links
+   - Gestures: seek, volume, brightness, multi-tap skip
+   - Fallbacks: proxy retry -> iframe (WebView) -> open in browser
+   ========================================================= */
+
 const CONFIG = {
     createEndpoint: "/create",          // backend: POST {url} -> {play_url, file}
     proxyEndpoint: "/proxy?url=",       // optional CORS proxy (ignored if missing)
@@ -197,11 +204,48 @@ function playEngine(url, kind, token) {
                         hls.attachMedia(video);
                         hls.on(Hls.Events.MANIFEST_PARSED, ok);
                         hls.on(Hls.Events.ERROR, (_e, data) => {
+
+                            console.log("========== HLS ERROR ==========");
+                            console.log("Type:", data.type);
+                            console.log("Details:", data.details);
+                            console.log("Fatal:", data.fatal);
+                            console.log("Fragment:", data.frag?.url);
+                            console.log("Response:", data.response);
+                            console.log("Network Details:", data.networkDetails);
+                            console.log("===============================");
+
                             if (!data.fatal) return;
-                            if (data.type === Hls.ErrorTypes.NETWORK_ERROR && netRetry++ < 2) return hls.startLoad();
-                            if (data.type === Hls.ErrorTypes.MEDIA_ERROR && mediaRetry++ < 2) return hls.recoverMediaError();
-                            if (done) { setStatus("Playback failed: " + data.details, true); setLoading(false); return; }
-                            fail(new Error("HLS error: " + data.details));
+
+                            if (
+                                data.type === Hls.ErrorTypes.NETWORK_ERROR &&
+                                netRetry++ < 2
+                            ) {
+                                console.log("Retrying HLS network...");
+                                hls.startLoad();
+                                return;
+                            }
+
+                            if (
+                                data.type === Hls.ErrorTypes.MEDIA_ERROR &&
+                                mediaRetry++ < 2
+                            ) {
+                                console.log("Recovering HLS media...");
+                                hls.recoverMediaError();
+                                return;
+                            }
+
+                            const httpCode = data.response?.code || "Unknown";
+
+                            setLoading(false);
+
+                            setStatus(
+                                "Playback failed: " + data.details + " | HTTP: " + httpCode,
+                                true
+                            );
+
+                            if (!done) {
+                                fail(new Error("HLS error: " + data.details));
+                            }
                         });
                         return;
                     }
