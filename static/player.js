@@ -91,6 +91,17 @@ async function ensureDash() {
     return window.dashjs;
 }
 
+function fixHost(u) {
+    try {
+        const x = new URL(u, location.href);
+        if (["0.0.0.0", "127.0.0.1", "localhost"].includes(x.hostname)) {
+            x.hostname = location.hostname;
+            if (location.protocol === "https:") x.protocol = "https:";
+        }
+        return x.href;
+    } catch { return u; }
+}
+
 /* =========================================================
    URL detection
    ========================================================= */
@@ -362,6 +373,7 @@ async function startPlayer() {
         if (token !== session) return;
 
         if (resolved) {
+            resolved.play_url = fixHost(resolved.play_url);
             title.textContent = resolved.file || nameFromUrl(resolved.play_url);
             setStatus("Video resolved. Loading player...");
             try {
