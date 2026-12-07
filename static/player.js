@@ -1,10 +1,3 @@
-/* =========================================================
-   Universal Video Player  —  player.js
-   - HLS / DASH / MP4 / WebM / MKV / MP3 / TeraBox & share links
-   - Gestures: seek, volume, brightness, multi-tap skip
-   - Fallbacks: proxy retry -> iframe (WebView) -> open in browser
-   ========================================================= */
-
 const CONFIG = {
     createEndpoint: "/create",          // backend: POST {url} -> {play_url, file}
     proxyEndpoint: "/proxy?url=",       // optional CORS proxy (ignored if missing)
