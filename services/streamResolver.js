@@ -72,7 +72,8 @@ async function fetchAllPlaylists(r, surl, cookie, expTs, qPref = null, domains =
             duration
           };
         }
-        return { ok: false, quality };
+        logLine(`HLS skip ${quality}: ${text ? "preview_or_short" : "no_response"}`);
+      return { ok: false, quality };
       })
     );
 

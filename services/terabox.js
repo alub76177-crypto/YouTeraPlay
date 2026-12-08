@@ -275,6 +275,7 @@ async function resolveDlink(data, surl, cookie) {
     fetchShareTokens(dom, surl, activeCookie)
   ]);
 
+  logLine(`DLINK metaRes: errno=${metaRes?.errno} jsToken=${Boolean(tokens.jsToken)}`);
   if (metaRes && metaRes.errno === 0 && Array.isArray(metaRes.info) && metaRes.info[0]?.dlink) {
     return metaRes.info[0].dlink;
   }
@@ -301,6 +302,7 @@ async function resolveDlink(data, surl, cookie) {
     5000
   );
 
+  logLine(`DLINK postRes: errno=${postRes?.errno} msg=${postRes?.errmsg || ""}`);
   if (postRes && postRes.errno === 0) {
     if (typeof postRes.dlink === "string" && postRes.dlink.startsWith("http")) return postRes.dlink;
     if (Array.isArray(postRes.list) && postRes.list[0] && typeof postRes.list[0].dlink === "string") {
