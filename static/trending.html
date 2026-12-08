@@ -574,7 +574,10 @@
     statusEl.hidden = true;
 
     /* ---------- Playback (drives the existing player.js via its hidden controls) ---------- */
-    function play(v) {
+    let savedScroll = 0;   // feed position to restore when the player is closed with Back
+    function play(v, fromHistory) {
+        const wasWatching = page.classList.contains("watching");
+        if (!wasWatching) savedScroll = feed.scrollTop;
         current = v.surl;
         page.classList.add("watching");
         lockedTitle = cleanTitle(v.title);
@@ -586,8 +589,35 @@
         $("playButton").click();
         render();
         feed.scrollTop = 0;
-        try { history.replaceState(null, "", "?v=" + encodeURIComponent(v.surl)); } catch (_) { }
+        if (!fromHistory) {
+            // First video adds one history entry (so Back closes the player); switching videos just updates it.
+            const st = { watch: v.surl }, url = "?v=" + encodeURIComponent(v.surl);
+            try { wasWatching ? history.replaceState(st, "", url) : history.pushState(st, "", url); } catch (_) { }
+        }
     }
+
+    // Back from the player -> return to the normal trending list, exactly as it was
+    function closeWatch() {
+        if (!page.classList.contains("watching")) return;
+        try { if (typeof exitFs === "function") exitFs(); } catch (_) { }
+        try { if (typeof stopPlayer === "function") stopPlayer(); } catch (_) { }
+        try { if (typeof setLoading === "function") setLoading(false); } catch (_) { }
+        page.classList.remove("watching");
+        current = null;
+        lockedTitle = "";
+        titleEl.textContent = "No video selected";
+        $("videoMeta").textContent = "";
+        statusEl.hidden = true;
+        document.title = "Trending Videos - YouTeraPlay";
+        render();
+        feed.scrollTop = savedScroll;
+    }
+    window.addEventListener("popstate", (e) => {
+        const wanted = e.state && e.state.watch;
+        if (!wanted) return closeWatch();
+        const v = byId(wanted);
+        if (v && v.surl !== current) play(v, true);
+    });
 
     const byId = (surl) => videos.find((v) => v.surl === surl);
     grid.addEventListener("click", (e) => {
@@ -623,6 +653,22 @@
         applyQuery(qInput.value);
         qInput.blur();   // closes the mobile keyboard
     });
+    // Mobile: when the on-screen keyboard is dismissed, drop focus so the caret and focus ring go away
+    const vv = window.visualViewport;
+    if (vv) {
+        let baseH = vv.height, kbShown = false;
+        vv.addEventListener("resize", () => {
+            if (document.activeElement !== qInput) { baseH = vv.height; kbShown = false; return; }
+            if (vv.height < baseH - 120) kbShown = true;
+            else if (kbShown) { kbShown = false; qInput.blur(); }
+        });
+        qInput.addEventListener("focus", () => { baseH = Math.max(baseH, vv.height); kbShown = false; });
+    }
+    // Tapping anywhere outside the search box also leaves it
+    document.addEventListener("pointerdown", (e) => {
+        if (document.activeElement === qInput && !searchForm.contains(e.target)) qInput.blur();
+    }, true);
+
     document.addEventListener("keydown", (e) => {
         if (e.key === "Escape") closeDrawer();
         if (e.key === "/" && !/^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName)) { e.preventDefault(); qInput.focus(); }
@@ -646,7 +692,10 @@
         if (status === "ready" && !current) {
             const wanted = new URLSearchParams(location.search).get("v");
             const v = wanted && byId(wanted);
-            if (v) play(v);
+            if (v) {
+                try { history.replaceState(null, "", location.pathname); } catch (_) { }
+                play(v);
+            }
         }
     }
     load();
