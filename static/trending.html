@@ -8,7 +8,6 @@
     <link rel="stylesheet" href="/static/style.css">
     <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
     <style>
-        /* Reset side spacing for edge-to-edge mobile YouTube layout */
         html, body {
             margin: 0 !important;
             padding: 0 !important;
@@ -36,6 +35,7 @@
             padding: 0;
             flex-shrink: 0;
         }
+        .more-btn:hover { background: rgba(255, 255, 255, 0.14); }
         .drawer-backdrop {
             position: fixed;
             inset: 0;
@@ -122,7 +122,7 @@
         }
         .drawer-footer { display: none; }
 
-        /* Sticky YouTube Top Player (Does NOT scroll) */
+        /* Sticky Top Player matching Home Player UI with subtle side spacing & rounded corners */
         .sticky-player-shell {
             display: none;
             position: sticky;
@@ -130,61 +130,68 @@
             z-index: 500;
             width: 100%;
             background: #090914;
-            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+            padding: 10px 12px 12px;
+            box-sizing: border-box;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
         }
         .sticky-player-shell.show {
             display: block;
         }
-        .sticky-video-box {
+        .sticky-player-inner {
+            max-width: 1076px;
+            margin: 0 auto;
+        }
+        .sticky-player-shell .video-container {
             width: 100%;
             aspect-ratio: 16 / 9;
+            border-radius: 14px;
+            overflow: hidden;
             background: #000;
+            border: 1px solid rgba(255, 255, 255, 0.1);
             position: relative;
+            margin: 0;
         }
-        .sticky-video-box video {
+        .sticky-player-shell video {
             width: 100%;
             height: 100%;
             display: block;
             object-fit: contain;
             background: #000;
         }
-        .sticky-meta-bar {
-            padding: 10px 14px;
+        .sticky-player-shell .video-info {
+            margin-top: 10px;
+            padding: 10px 12px;
+            border-radius: 12px;
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px solid rgba(255, 255, 255, 0.08);
             display: flex;
-            align-items: flex-start;
+            align-items: center;
             justify-content: space-between;
             gap: 10px;
-            background: #0d0d1a;
         }
-        .sticky-title {
-            font-size: 0.96rem;
+        .sticky-player-shell .video-info h3 {
+            font-size: 0.95rem;
             font-weight: 600;
             color: #f8fafc;
-            line-height: 1.35;
+            margin: 0 0 2px 0;
             display: -webkit-box;
-            -webkit-line-clamp: 2;
+            -webkit-line-clamp: 1;
             -webkit-box-orient: vertical;
             overflow: hidden;
+        }
+        .sticky-player-shell .video-info p {
+            font-size: 0.76rem;
+            color: #94a3b8;
             margin: 0;
         }
-        .sticky-status {
-            font-size: 0.72rem;
-            font-weight: 700;
-            color: #34d399;
-            background: rgba(16, 185, 129, 0.14);
-            border: 1px solid rgba(16, 185, 129, 0.35);
-            padding: 3px 8px;
-            border-radius: 999px;
-            white-space: nowrap;
-            flex-shrink: 0;
-        }
 
-        /* Edge-to-Edge YouTube Feed Below */
+        /* Scrollable Feed with Subtle Side Spacing & Rounded Thumbnails */
         .yt-feed-wrap {
             width: 100%;
             max-width: 1100px;
             margin: 0 auto;
-            padding: 0 0 32px 0;
+            padding: 14px 12px 32px;
+            box-sizing: border-box;
         }
         .yt-feed {
             display: grid;
@@ -195,9 +202,7 @@
         @media (min-width: 680px) {
             .yt-feed {
                 grid-template-columns: repeat(2, 1fr);
-                padding: 16px;
                 gap: 20px;
-                box-sizing: border-box;
             }
         }
         @media (min-width: 1024px) {
@@ -221,13 +226,12 @@
             width: 100%;
             aspect-ratio: 16 / 9;
             background: #141428;
+            border-radius: 14px;
             overflow: hidden;
+            border: 1px solid rgba(255, 255, 255, 0.08);
             display: flex;
             align-items: center;
             justify-content: center;
-        }
-        @media (min-width: 680px) {
-            .yt-thumb-box { border-radius: 12px; }
         }
         .yt-thumb-box img {
             width: 100%;
@@ -256,15 +260,15 @@
             color: #ffffff;
             font-size: 0.76rem;
             font-weight: 600;
-            padding: 2px 6px;
-            border-radius: 4px;
+            padding: 2px 7px;
+            border-radius: 6px;
             line-height: 1.3;
             pointer-events: none;
         }
 
         .yt-title {
-            padding: 10px 14px 2px;
-            font-size: 0.98rem;
+            padding: 9px 4px 2px;
+            font-size: 0.96rem;
             font-weight: 500;
             color: #f1f5f9;
             line-height: 1.38;
@@ -275,15 +279,12 @@
             word-break: break-word;
             pointer-events: none;
         }
-        @media (min-width: 680px) {
-            .yt-title { padding: 10px 2px 2px; }
-        }
 
         .yt-empty {
             text-align: center;
             color: #94a3b8;
-            padding: 48px 16px;
-            font-size: 0.95rem;
+            padding: 44px 16px;
+            font-size: 0.92rem;
         }
     </style>
 </head>
@@ -360,14 +361,23 @@
     <div class="drawer-footer" id="drawerFooter"></div>
 </aside>
 
-<!-- Sticky Top Video Player (Fixed at top when playing, does not scroll) -->
+<!-- Sticky Top Player (Matches Home Player Design) -->
 <section class="sticky-player-shell" id="playerBox">
-    <div class="sticky-video-box">
-        <video id="videoPlayer" controls playsinline preload="metadata"></video>
-    </div>
-    <div class="sticky-meta-bar">
-        <h2 class="sticky-title" id="nowPlayingTitle">Loading video...</h2>
-        <span class="sticky-status" id="playerStatus">● READY</span>
+    <div class="sticky-player-inner">
+        <div class="video-container">
+            <video id="videoPlayer" controls playsinline preload="metadata"></video>
+            <div class="loading-overlay" id="loading" style="display:none;">
+                <div class="spinner"></div>
+                <p>Preparing your video...</p>
+            </div>
+        </div>
+        <div class="video-info">
+            <div>
+                <h3 id="nowPlayingTitle">No video selected</h3>
+                <p id="playerSubtext">Powered by YouTeraPlay</p>
+            </div>
+            <span class="format-badge" id="playerStatus">HLS / M3U8</span>
+        </div>
     </div>
 </section>
 
@@ -375,7 +385,7 @@
 <main class="yt-feed-wrap">
     <div class="yt-feed" id="trendingGrid"></div>
     <div class="yt-empty" id="emptyState" style="display:none;">
-        Abhi koi aur video nahi hai.
+        No more videos available right now.
     </div>
 </main>
 
@@ -421,11 +431,13 @@
         const grid = document.getElementById("trendingGrid");
         const empty = document.getElementById("emptyState");
 
-        // Exclude the currently playing video from the list below
         const visibleVideos = allVideos.filter((v) => v.surl !== currentPlayingSurl);
 
         if (!visibleVideos.length) {
             grid.innerHTML = "";
+            empty.textContent = allVideos.length
+                ? "No more videos available right now."
+                : "No trending videos yet. Play a TeraBox link from Home to get started.";
             empty.style.display = "block";
             return;
         }
@@ -455,13 +467,16 @@
         });
     }
 
-    function attachHls(streamUrl, title, badgeText) {
+    function attachHls(streamUrl, title) {
         const box = document.getElementById("playerBox");
         const video = document.getElementById("videoPlayer");
+        const loading = document.getElementById("loading");
         const finalUrl = normalizeStreamUrl(streamUrl);
 
+        loading.style.display = "none";
         document.getElementById("nowPlayingTitle").textContent = title;
-        document.getElementById("playerStatus").textContent = badgeText;
+        document.getElementById("playerSubtext").textContent = "Powered by YouTeraPlay";
+        document.getElementById("playerStatus").textContent = "HLS / M3U8";
         box.classList.add("show");
         window.scrollTo({ top: 0, behavior: "smooth" });
 
@@ -475,7 +490,7 @@
             });
             hls.on(Hls.Events.ERROR, (event, data) => {
                 if (data && data.fatal) {
-                    document.getElementById("playerStatus").textContent = "● ERROR";
+                    document.getElementById("playerSubtext").textContent = "Playback failed. Please try again.";
                 }
             });
         } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
@@ -486,30 +501,34 @@
 
     async function handleCardClick(video) {
         currentPlayingSurl = video.surl;
-        renderVideoList(); // Immediately hide playing video from list below
+        renderVideoList();
 
         const box = document.getElementById("playerBox");
+        const loading = document.getElementById("loading");
         document.getElementById("nowPlayingTitle").textContent = video.title;
         box.classList.add("show");
         window.scrollTo({ top: 0, behavior: "smooth" });
 
         if (video.cached_12h && video.play_url) {
-            attachHls(video.play_url, video.title, "● READY");
+            attachHls(video.play_url, video.title);
             return;
         }
 
-        document.getElementById("playerStatus").textContent = "● LOADING...";
+        loading.style.display = "flex";
+        document.getElementById("playerSubtext").textContent = "Resolving stream...";
         try {
             const res = await fetch("/create?url=" + encodeURIComponent(video.share_url));
             const data = await res.json();
+            loading.style.display = "none";
             if (!data.ok) {
-                document.getElementById("playerStatus").textContent = "● ERROR";
+                document.getElementById("playerSubtext").textContent = data.error || "Unable to load stream.";
                 return;
             }
-            attachHls(data.play_url, data.file || video.title, "● READY");
+            attachHls(data.play_url, data.file || video.title);
             await loadTrending(false);
         } catch (err) {
-            document.getElementById("playerStatus").textContent = "● ERROR";
+            loading.style.display = "none";
+            document.getElementById("playerSubtext").textContent = "Network error. Please try again.";
         }
     }
 
