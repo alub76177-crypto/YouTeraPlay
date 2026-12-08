@@ -2,26 +2,103 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="theme-color" content="#090914">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#0d0d1a">
     <title>Trending Videos - YouTeraPlay</title>
     <link rel="stylesheet" href="/static/style.css">
-    <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
     <style>
-        html, body {
-            margin: 0 !important;
-            padding: 0 !important;
-            width: 100% !important;
-            overflow-x: hidden;
-            background: #090914;
+        :root {
+            --bg: #090914;
+            --panel: #0d0d1a;
+            --line: #202033;
+            --text: #f1f5f9;
+            --muted: #9a9ab2;
+            --accent: #a78bfa;
+            --grad: linear-gradient(135deg, #ec4899, #7c3aed);
+            --topbar-h: 56px;
         }
-        .header {
-            padding: 0 18px !important;
-            height: 62px;
-            margin: 0 !important;
-            width: 100% !important;
-            box-sizing: border-box;
+        html, body { height: 100%; margin: 0; padding: 0; background: var(--bg); overflow: hidden; }
+        body {
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            height: 100dvh;
+            min-height: 0;
+            color: var(--text);
+            font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
         }
+        [hidden] { display: none !important; }
+
+        /* ---------- Top bar ---------- */
+        .topbar {
+            flex: none;
+            height: var(--topbar-h);
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 0 12px;
+            background: var(--panel);
+            border-bottom: 1px solid var(--line);
+            position: relative;
+            z-index: 20;
+        }
+        .topbar .logo { font-size: 20px; display: inline-flex; align-items: center; white-space: nowrap; }
+        .topbar .logo-icon { width: 30px; height: 30px; margin-right: 7px; }
+
+        .search {
+            flex: 1;
+            min-width: 0;
+            max-width: 640px;
+            margin: 0 auto;
+            height: 40px;
+            display: flex;
+            align-items: center;
+            background: #151525;
+            border: 1px solid #34344e;
+            border-radius: 999px;
+            overflow: hidden;
+            transition: border-color .15s, box-shadow .15s;
+        }
+        .search:focus-within { border-color: #8b5cf6; box-shadow: 0 0 0 3px rgba(139, 92, 246, .2); }
+        .search input {
+            flex: 1;
+            min-width: 0;
+            height: 100%;
+            background: transparent;
+            border: 0;
+            outline: 0;
+            color: #fff;
+            font-size: 16px;
+            padding: 0 4px 0 16px;
+        }
+        .search input::placeholder { color: #7c7c96; }
+        .search .clear {
+            width: 36px;
+            height: 100%;
+            border: 0;
+            background: transparent;
+            color: #b4b4cc;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .search .clear:hover { color: #fff; }
+        .search .go {
+            width: 56px;
+            height: 100%;
+            border: 0;
+            border-left: 1px solid #34344e;
+            background: #1b1b30;
+            color: #cbd5e1;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .search .go:hover { background: #24243e; color: #fff; }
+        .topbar-end { flex: none; width: 0; }
+
         .header-left { display: flex; align-items: center; gap: 12px; }
         .more-btn {
             background: rgba(255, 255, 255, 0.06);
@@ -116,139 +193,158 @@
         }
         .drawer-footer { display: none; }
 
-        /* Sticky Top Player */
-        .sticky-player-shell {
-            display: none;
-            position: sticky;
-            top: 0;
-            z-index: 500;
-            width: 100%;
-            background: #090914;
-            padding: 12px 14px 4px;
-            box-sizing: border-box;
-            border-bottom: 1px solid #202033;
-        }
-        .sticky-player-shell.show { display: block; }
-        .sticky-player-inner { max-width: 1050px; margin: 0 auto; }
-        .sticky-player-shell .video-container { border-radius: 12px; }
-        .sticky-player-shell .video-info { padding: 12px 2px 4px; }
-        .sticky-player-shell .status { margin-top: 2px; min-height: 16px; font-size: 11px; }
+        /* ---------- Page layout ---------- */
+        .page { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 
-        /* Scrollable Recommended Videos Feed */
-        .yt-feed-wrap {
+        /* Player area: never scrolls with the feed */
+        .player-area { flex: none; display: none; border-bottom: 1px solid var(--line); background: var(--bg); }
+        .page.watching .player-area { display: block; }
+        .stage { background: #000; }
+        .stage .video-container {
             width: 100%;
-            max-width: 1050px;
+            width: min(100%, calc(46vh * 1.7778));
+            width: min(100%, calc(46dvh * 1.7778));
             margin: 0 auto;
-            padding: 14px 14px 32px;
-            box-sizing: border-box;
+            border: 0;
+            border-radius: 0;
         }
-        .yt-feed {
-            display: grid;
-            grid-template-columns: 1fr;
-            gap: 18px;
-            width: 100%;
-        }
-        @media (min-width: 680px) {
-            .yt-feed { grid-template-columns: repeat(2, 1fr); gap: 20px; }
-        }
-        @media (min-width: 1024px) {
-            .yt-feed { grid-template-columns: repeat(3, 1fr); }
-        }
-
-        .yt-card {
-            width: 100%;
-            cursor: pointer;
-            display: flex;
-            flex-direction: column;
-            user-select: none;
-            -webkit-tap-highlight-color: rgba(236, 72, 153, 0.2);
-        }
-        .yt-card:active { opacity: 0.85; }
-
-        .yt-thumb-box {
-            position: relative;
-            width: 100%;
-            aspect-ratio: 16 / 9;
-            background: #141428;
-            border-radius: 12px;
-            overflow: hidden;
-            border: 1px solid #292940;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-        }
-        .yt-thumb-box img {
-            width: 100%;
-            height: 100%;
-            object-fit: cover;
-            display: block;
-            pointer-events: none;
-        }
-        .yt-thumb-fallback {
-            width: 52px;
-            height: 52px;
-            border-radius: 50%;
-            background: linear-gradient(135deg, #ec4899, #8b5cf6);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            color: #fff;
-            font-size: 1.25rem;
-            pointer-events: none;
-        }
-        .yt-duration {
-            position: absolute;
-            bottom: 8px;
-            right: 8px;
-            background: rgba(0, 0, 0, 0.85);
-            color: #ffffff;
-            font-size: 0.76rem;
+        .info { padding: 12px 14px 12px; }
+        .info h1 {
+            font-size: 1.05rem;
             font-weight: 600;
-            padding: 2px 7px;
-            border-radius: 6px;
-            line-height: 1.3;
-            pointer-events: none;
-        }
-
-        .yt-title {
-            padding: 9px 2px 2px;
-            font-size: 0.96rem;
-            font-weight: 500;
-            color: #f1f5f9;
-            line-height: 1.38;
+            line-height: 1.35;
+            word-break: break-word;
             display: -webkit-box;
             -webkit-line-clamp: 2;
             -webkit-box-orient: vertical;
             overflow: hidden;
+        }
+        .info .meta { margin-top: 4px; color: var(--muted); font-size: .8rem; }
+        .info .status { min-height: 0; margin-top: 6px; font-size: .75rem; }
+        .info .status:empty { display: none; }
+
+        /* Scrollable feed */
+        .feed { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+        .feed-inner { max-width: 1400px; margin: 0 auto; padding: 14px 14px calc(28px + env(safe-area-inset-bottom, 0px)); }
+        .section-title { font-size: 1rem; font-weight: 600; margin: 2px 2px 12px; display: flex; align-items: baseline; gap: 8px; }
+        .section-title small { color: var(--muted); font-weight: 400; font-size: .8rem; }
+
+        .grid { display: grid; grid-template-columns: 1fr; gap: 18px 16px; }
+        @media (min-width: 640px) { .grid { grid-template-columns: repeat(2, 1fr); } }
+        @media (min-width: 1000px) { .grid { grid-template-columns: repeat(3, 1fr); gap: 24px 18px; } }
+        @media (min-width: 1400px) { .grid { grid-template-columns: repeat(4, 1fr); } }
+
+        /* Cards */
+        .card { display: flex; flex-direction: column; gap: 10px; cursor: pointer; outline: none; -webkit-tap-highlight-color: transparent; user-select: none; }
+        .card:active { opacity: .85; }
+        .thumb {
+            position: relative;
+            aspect-ratio: 16 / 9;
+            border-radius: 12px;
+            overflow: hidden;
+            background: #141428;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: box-shadow .15s;
+        }
+        .card:focus-visible .thumb { box-shadow: 0 0 0 2px var(--accent); }
+        .thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; transition: transform .25s; }
+        @media (hover: hover) { .card:hover .thumb img { transform: scale(1.04); } }
+        .thumb-fb {
+            width: 48px; height: 48px; border-radius: 50%;
+            background: var(--grad); color: #fff; font-size: 1.1rem;
+            display: flex; align-items: center; justify-content: center; padding-left: 3px;
+        }
+        .dur {
+            position: absolute; right: 8px; bottom: 8px; z-index: 1;
+            background: rgba(0, 0, 0, .82); color: #fff;
+            font-size: .74rem; font-weight: 600; line-height: 1.3;
+            padding: 2px 6px; border-radius: 6px;
+        }
+        .ci { min-width: 0; padding: 0 2px; }
+        .ci h3 {
+            font-size: .95rem; font-weight: 600; line-height: 1.38; color: var(--text);
             word-break: break-word;
-            pointer-events: none;
+            display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+        }
+        .ci p { margin-top: 4px; font-size: .78rem; color: var(--muted); }
+
+        /* Skeleton */
+        .sk .thumb, .sk .l1, .sk .l2 {
+            background: linear-gradient(90deg, #141428 25%, #1d1d38 50%, #141428 75%);
+            background-size: 200% 100%;
+            animation: shimmer 1.3s linear infinite;
+        }
+        .sk .l1, .sk .l2 { height: 12px; border-radius: 6px; margin: 4px 2px 0; }
+        .sk .l1 { width: 90%; }
+        .sk .l2 { width: 55%; }
+        @keyframes shimmer { to { background-position: -200% 0; } }
+
+        /* Empty / error states */
+        .state { text-align: center; color: var(--muted); padding: 56px 16px; font-size: .92rem; line-height: 1.6; }
+        .state strong { display: block; color: var(--text); font-size: 1.05rem; margin-bottom: 6px; }
+        .state button, .state a {
+            display: inline-block; margin-top: 16px; padding: 10px 20px; border: 0; border-radius: 999px;
+            background: var(--grad); color: #fff; font-size: .88rem; font-weight: 600; cursor: pointer; text-decoration: none;
         }
 
-        .yt-empty {
-            text-align: center;
-            color: #85859c;
-            padding: 44px 16px;
-            font-size: 0.92rem;
+        /* ---------- Phones ---------- */
+        @media (max-width: 599px) {
+            .topbar { gap: 8px; padding: 0 8px; }
+            .topbar .logo-text { display: none; }
+            .topbar .logo-icon { margin-right: 0; }
+        }
+
+        /* ---------- Desktop watch layout: player left (fixed), list right (scrolls) ---------- */
+        @media (min-width: 1000px) {
+            .page.watching { flex-direction: row; gap: 24px; padding: 20px 24px 0; }
+            .page.watching .player-area { flex: 1 1 auto; min-width: 0; overflow-y: auto; border-bottom: 0; background: transparent; }
+            .page.watching .stage { background: transparent; }
+            .page.watching .stage .video-container {
+                width: min(100%, calc((100vh - var(--topbar-h) - 150px) * 1.7778));
+                width: min(100%, calc((100dvh - var(--topbar-h) - 150px) * 1.7778));
+                margin: 0;
+                border-radius: 14px;
+            }
+            .page.watching .info { padding: 14px 2px; }
+            .page.watching .info h1 { font-size: 1.25rem; }
+            .page.watching .feed { flex: 0 0 400px; }
+            .page.watching .feed-inner { padding: 0 6px 24px 0; }
+            .page.watching .grid { grid-template-columns: 1fr; gap: 12px; }
+            .page.watching .card { flex-direction: row; gap: 10px; }
+            .page.watching .thumb { width: 168px; flex: none; border-radius: 10px; }
+            .page.watching .ci { padding: 0; }
+            .page.watching .ci h3 { font-size: .9rem; }
         }
     </style>
 </head>
 <body>
 
-<header class="header" id="topHeader">
+<header class="topbar">
     <div class="header-left">
-        <button type="button" class="more-btn" id="moreMenuBtn" aria-label="Open Menu">
+        <button type="button" class="more-btn" id="moreMenuBtn" aria-label="Open menu">
             <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#f8fafc" stroke-width="2.2" stroke-linecap="round">
                 <line x1="3" y1="6" x2="21" y2="6" />
                 <line x1="3" y1="12" x2="21" y2="12" />
                 <line x1="3" y1="18" x2="21" y2="18" />
             </svg>
         </button>
-
-        <a href="/" class="logo">
-            <span class="logo-icon">▶</span>
-            YouTera<span>Play</span>
+        <a href="/" class="logo" aria-label="YouTeraPlay home">
+            <span class="logo-icon">▶</span><span class="logo-text">YouTera<span>Play</span></span>
         </a>
     </div>
+
+    <form class="search" id="searchForm" role="search" autocomplete="off">
+        <input id="q" type="text" placeholder="Search trending videos" aria-label="Search trending videos" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false">
+        <button type="button" class="clear" id="clearBtn" aria-label="Clear search" hidden>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
+        </button>
+        <button type="submit" class="go" aria-label="Search">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7" /><line x1="21" y1="21" x2="16.65" y2="16.65" /></svg>
+        </button>
+    </form>
+    <div class="topbar-end"></div>
 </header>
 
 <div class="drawer-backdrop" id="drawerBackdrop"></div>
@@ -305,123 +401,233 @@
     <div class="drawer-footer" id="drawerFooter"></div>
 </aside>
 
-<!-- Sticky Top Player (Uses untouched original player.js DOM IDs) -->
-<section class="sticky-player-shell" id="playerBox">
-    <div class="sticky-player-inner">
-        <div class="video-container" id="videoContainer">
-            <video id="videoPlayer" controls playsinline preload="metadata"></video>
-            <div class="player-placeholder" id="placeholder" style="display:none;"></div>
-            <div class="loading-overlay" id="loading">
-                <div class="spinner"></div>
-                <p>Preparing your video...</p>
-            </div>
-        </div>
+<div class="page" id="page">
 
-        <div class="video-info">
-            <div>
-                <h3 id="videoTitle">No video selected</h3>
-                <p>Powered by YouTeraPlay</p>
+    <!-- Player + title: fixed at top, does not scroll (keeps the DOM IDs player.js expects) -->
+    <section class="player-area" id="playerBox" aria-label="Video player">
+        <div class="stage">
+            <div class="video-container" id="videoContainer">
+                <video id="videoPlayer" controls playsinline preload="metadata"></video>
+                <div class="player-placeholder" id="placeholder" style="display:none;"></div>
+                <div class="loading-overlay" id="loading">
+                    <div class="spinner"></div>
+                    <p>Preparing your video...</p>
+                </div>
             </div>
         </div>
-        <div id="status" class="status"></div>
-        <!-- Hidden controls required by untouched original player.js -->
+        <div class="info">
+            <h1 id="videoTitle">No video selected</h1>
+            <div class="meta" id="videoMeta"></div>
+            <div id="status" class="status"></div>
+        </div>
         <input type="hidden" id="videoUrl">
-        <button type="button" id="playButton" style="display:none;"></button>
-    </div>
-</section>
+        <button type="button" id="playButton" style="display:none;" tabindex="-1" aria-hidden="true"></button>
+    </section>
 
-<!-- Scrollable Recommended Videos Feed -->
-<main class="yt-feed-wrap">
-    <div class="yt-feed" id="trendingGrid"></div>
-    <div class="yt-empty" id="emptyState" style="display:none;">
-        No more videos available right now.
-    </div>
-</main>
+    <!-- Only this part scrolls -->
+    <main class="feed" id="feed">
+        <div class="feed-inner">
+            <h2 class="section-title" id="sectionTitle">Trending now <small id="countLabel"></small></h2>
+            <div class="grid" id="grid" aria-live="polite"></div>
+            <div class="state" id="state" hidden></div>
+        </div>
+    </main>
+</div>
 
 <script>
-    const moreBtn = document.getElementById("moreMenuBtn");
-    const closeBtn = document.getElementById("drawerCloseBtn");
-    const sideDrawer = document.getElementById("sideDrawer");
-    const backdrop = document.getElementById("drawerBackdrop");
+(() => {
+    "use strict";
+    const $ = (id) => document.getElementById(id);
+    const page = $("page"), feed = $("feed"), grid = $("grid"), stateBox = $("state");
+    const searchForm = $("searchForm"), qInput = $("q"), clearBtn = $("clearBtn");
+    const sectionTitle = $("sectionTitle"), countLabel = $("countLabel");
 
-    moreBtn.addEventListener("click", () => { sideDrawer.classList.add("open"); backdrop.classList.add("open"); });
-    function closeDrawer() { sideDrawer.classList.remove("open"); backdrop.classList.remove("open"); }
-    closeBtn.addEventListener("click", closeDrawer);
+    /* ---------- Drawer ---------- */
+    const sideDrawer = $("sideDrawer"), backdrop = $("drawerBackdrop");
+    function openDrawer() { sideDrawer.classList.add("open"); backdrop.classList.add("open"); sideDrawer.setAttribute("aria-hidden", "false"); }
+    function closeDrawer() { sideDrawer.classList.remove("open"); backdrop.classList.remove("open"); sideDrawer.setAttribute("aria-hidden", "true"); }
+    $("moreMenuBtn").addEventListener("click", openDrawer);
+    $("drawerCloseBtn").addEventListener("click", closeDrawer);
     backdrop.addEventListener("click", closeDrawer);
 
-    let allVideos = [];
-    let currentPlayingSurl = null;
+    /* ---------- State ---------- */
+    let videos = [];
+    let current = null;      // surl of the video being played
+    let query = "";
+    let status = "loading";  // loading | ready | error
+
+    /* ---------- Helpers ---------- */
+    const el = (tag, cls, text) => {
+        const n = document.createElement(tag);
+        if (cls) n.className = cls;
+        if (text != null) n.textContent = text;
+        return n;
+    };
+    const compact = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
 
     function fmtDuration(s) {
         if (!s || s <= 0) return "";
-        const h = Math.floor(s / 3600);
-        const m = Math.floor((s % 3600) / 60);
-        const sec = s % 60;
-        return (h > 0 ? h + ":" : "") + String(m).padStart(2, "0") + ":" + String(sec).padStart(2, "0");
+        const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = Math.floor(s % 60);
+        const mm = h > 0 ? String(m).padStart(2, "0") : String(m);
+        return (h > 0 ? h + ":" : "") + mm + ":" + String(sec).padStart(2, "0");
     }
+    const fmtViews = (n) => { n = Number(n) || 0; return `${compact.format(n)} ${n === 1 ? "view" : "views"}`; };
+    const fmtSize = (mb) => {
+        mb = Number(mb) || 0;
+        if (mb <= 0) return "";
+        return mb >= 1024 ? (mb / 1024).toFixed(2) + " GB" : Math.round(mb) + " MB";
+    };
+    const metaText = (v) => [fmtViews(v.views), fmtSize(v.size_mb)].filter(Boolean).join(" · ");
 
-    function renderVideoList() {
-        const grid = document.getElementById("trendingGrid");
-        const empty = document.getElementById("emptyState");
+    /* ---------- Rendering ---------- */
+    function buildCard(v) {
+        const card = el("article", "card");
+        card.tabIndex = 0;
+        card.setAttribute("role", "button");
+        card.dataset.surl = v.surl;
+        card.setAttribute("aria-label", "Play " + (v.title || "video"));
 
-        const visibleVideos = allVideos.filter((v) => v.surl !== currentPlayingSurl);
-
-        if (!visibleVideos.length) {
-            grid.innerHTML = "";
-            empty.textContent = allVideos.length
-                ? "No more videos available right now."
-                : "No trending videos yet. Play a TeraBox link from Home to get started.";
-            empty.style.display = "block";
-            return;
+        const thumb = el("div", "thumb");
+        thumb.append(el("div", "thumb-fb", "▶"));
+        if (v.thumbnail_url && /^https?:\/\//i.test(v.thumbnail_url)) {
+            const img = new Image();
+            img.alt = "";
+            img.loading = "lazy";
+            img.decoding = "async";
+            img.onerror = () => img.remove();
+            img.src = v.thumbnail_url;
+            thumb.append(img);
         }
+        const d = fmtDuration(v.duration_s);
+        if (d) thumb.append(el("span", "dur", d));
 
-        empty.style.display = "none";
-        grid.innerHTML = "";
-
-        visibleVideos.forEach((v) => {
-            const durText = fmtDuration(v.duration_s);
-            const card = document.createElement("div");
-            card.className = "yt-card";
-            card.setAttribute("role", "button");
-            card.setAttribute("tabindex", "0");
-            card.innerHTML = `
-                <div class="yt-thumb-box">
-                    ${v.thumbnail_url
-                        ? `<img src="${v.thumbnail_url}" alt="" loading="lazy" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">`
-                        : ``
-                    }
-                    <div class="yt-thumb-fallback" style="${v.thumbnail_url ? 'display:none;' : ''}">▶</div>
-                    ${durText ? `<span class="yt-duration">${durText}</span>` : ``}
-                </div>
-                <div class="yt-title">${v.title}</div>
-            `;
-            card.addEventListener("click", () => {
-                currentPlayingSurl = v.surl;
-                renderVideoList();
-                document.getElementById("playerBox").classList.add("show");
-                window.scrollTo({ top: 0, behavior: "smooth" });
-
-                // Feed the video URL into the untouched original player.js flow
-                const urlInput = document.getElementById("videoUrl");
-                const playBtn = document.getElementById("playButton");
-                urlInput.value = (v.cached_12h && v.play_url) ? v.play_url : v.share_url;
-                document.getElementById("videoTitle").textContent = v.title;
-                playBtn.click();
-            });
-            grid.appendChild(card);
-        });
+        const info = el("div", "ci");
+        info.append(el("h3", "", v.title || "Untitled video"), el("p", "", metaText(v)));
+        card.append(thumb, info);
+        return card;
     }
 
-    async function loadTrending() {
-        const res = await fetch("/api/trending");
-        const data = await res.json();
-        if (data.ok) {
-            allVideos = data.videos || [];
+    function showSkeleton() {
+        grid.replaceChildren(...Array.from({ length: 6 }, () => {
+            const c = el("div", "card sk");
+            c.append(el("div", "thumb"), el("div", "l1"), el("div", "l2"));
+            return c;
+        }));
+        stateBox.hidden = true;
+        countLabel.textContent = "";
+    }
+
+    function showState(title, text, actionLabel, action) {
+        grid.replaceChildren();
+        stateBox.replaceChildren(el("strong", "", title), document.createTextNode(text || ""));
+        if (actionLabel) {
+            const b = el(typeof action === "string" ? "a" : "button", "", actionLabel);
+            if (typeof action === "string") b.href = action; else { b.type = "button"; b.addEventListener("click", action); }
+            stateBox.append(document.createElement("br"), b);
         }
-        renderVideoList();
+        stateBox.hidden = false;
     }
 
-    loadTrending();
+    function visibleVideos() {
+        const tokens = query.toLowerCase().split(/\s+/).filter(Boolean);
+        return videos.filter((v) => v.surl !== current && tokens.every((t) => (v.title || "").toLowerCase().includes(t)));
+    }
+
+    function render() {
+        sectionTitle.firstChild.nodeValue = query ? "Search results " : (current ? "Up next " : "Trending now ");
+        if (status === "loading") return showSkeleton();
+        if (status === "error") {
+            countLabel.textContent = "";
+            return showState("Couldn't load videos", "Check your connection and try again.", "Retry", load);
+        }
+        const list = visibleVideos();
+        if (!list.length) {
+            countLabel.textContent = "";
+            if (query) return showState("No results", `Nothing matched “${query}”.`, "Clear search", clearSearch);
+            if (!videos.length) return showState("No trending videos yet", "Play a TeraBox link from Home to get started.", "Go to Home", "/");
+            return showState("No more videos", "You've seen everything for now.");
+        }
+        stateBox.hidden = true;
+        countLabel.textContent = list.length + (list.length === 1 ? " video" : " videos");
+        grid.replaceChildren(...list.map(buildCard));
+    }
+
+    /* ---------- Playback (drives the existing player.js via its hidden controls) ---------- */
+    function play(v) {
+        current = v.surl;
+        page.classList.add("watching");
+        $("videoTitle").textContent = v.title || "Untitled video";
+        $("videoMeta").textContent = metaText(v);
+        document.title = (v.title || "Video") + " - YouTeraPlay";
+        $("videoUrl").value = (v.cached_12h && v.play_url) ? v.play_url : v.share_url;
+        $("playButton").click();
+        render();
+        feed.scrollTop = 0;
+        try { history.replaceState(null, "", "?v=" + encodeURIComponent(v.surl)); } catch (_) { }
+    }
+
+    const byId = (surl) => videos.find((v) => v.surl === surl);
+    grid.addEventListener("click", (e) => {
+        const card = e.target.closest(".card[data-surl]");
+        const v = card && byId(card.dataset.surl);
+        if (v) play(v);
+    });
+    grid.addEventListener("keydown", (e) => {
+        if (e.key !== "Enter" && e.key !== " ") return;
+        const card = e.target.closest(".card[data-surl]");
+        const v = card && byId(card.dataset.surl);
+        if (v) { e.preventDefault(); play(v); }
+    });
+
+    /* ---------- Search ---------- */
+    let timer = null;
+    function applyQuery(value) {
+        query = value.trim();
+        clearBtn.hidden = !qInput.value;
+        if (status === "ready") { render(); feed.scrollTop = 0; }
+    }
+    function clearSearch() { qInput.value = ""; applyQuery(""); qInput.focus(); }
+    qInput.addEventListener("input", () => {
+        clearBtn.hidden = !qInput.value;
+        clearTimeout(timer);
+        timer = setTimeout(() => applyQuery(qInput.value), 120);
+    });
+    qInput.addEventListener("keydown", (e) => { if (e.key === "Escape") clearSearch(); });
+    clearBtn.addEventListener("click", clearSearch);
+    searchForm.addEventListener("submit", (e) => {
+        e.preventDefault();
+        clearTimeout(timer);
+        applyQuery(qInput.value);
+        qInput.blur();   // closes the mobile keyboard
+    });
+    document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") closeDrawer();
+        if (e.key === "/" && !/^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName)) { e.preventDefault(); qInput.focus(); }
+    });
+
+    /* ---------- Data ---------- */
+    async function load() {
+        status = "loading";
+        render();
+        try {
+            const res = await fetch("/api/trending", { headers: { Accept: "application/json" } });
+            if (!res.ok) throw new Error("HTTP " + res.status);
+            const data = await res.json();
+            if (!data.ok) throw new Error("API error");
+            videos = Array.isArray(data.videos) ? data.videos : [];
+            status = "ready";
+        } catch (_) {
+            status = "error";
+        }
+        render();
+        if (status === "ready" && !current) {
+            const wanted = new URLSearchParams(location.search).get("v");
+            const v = wanted && byId(wanted);
+            if (v) play(v);
+        }
+    }
+    load();
+})();
 </script>
 
 <script src="/static/player.js"></script>
