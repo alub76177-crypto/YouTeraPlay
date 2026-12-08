@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#090914">
+    <title>Trending Videos - YouTeraPlay</title>
+    <link rel="stylesheet" href="/static/style.css">
+    <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+    <style>
+        .header-left { display: flex; align-items: center; gap: 12px; }
+        .more-btn {
+            background: rgba(255, 255, 255, 0.06);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            border-radius: 10px;
+            width: 38px;
+            height: 38px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            padding: 0;
+            flex-shrink: 0;
+        }
+        .more-btn:hover { background: rgba(255, 255, 255, 0.14); }
+        .drawer-backdrop {
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.65);
+            backdrop-filter: blur(3px);
+            opacity: 0;
+            visibility: hidden;
+            transition: opacity 0.25s ease, visibility 0.25s ease;
+            z-index: 1000;
+        }
+        .drawer-backdrop.open { opacity: 1; visibility: visible; }
+        .side-drawer {
+            position: fixed;
+            top: 0; left: 0; bottom: 0;
+            width: 285px;
+            max-width: 82vw;
+            background: #0e0e1c;
+            border-right: 1px solid rgba(255, 255, 255, 0.1);
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            padding: 18px 16px;
+            transform: translateX(-100%);
+            transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+            z-index: 1001;
+            box-shadow: 12px 0 35px rgba(0, 0, 0, 0.6);
+        }
+        .side-drawer.open { transform: translateX(0); }
+        .drawer-top {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding-bottom: 16px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+            margin-bottom: 14px;
+        }
+        .drawer-close {
+            background: rgba(255, 255, 255, 0.06);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            color: #cbd5e1;
+            width: 34px;
+            height: 34px;
+            border-radius: 9px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+        }
+        .drawer-nav { display: flex; flex-direction: column; gap: 8px; }
+        .drawer-item {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            padding: 12px 14px;
+            border-radius: 12px;
+            color: #cbd5e1;
+            text-decoration: none;
+            font-size: 0.96rem;
+            font-weight: 500;
+            border: 1px solid transparent;
+        }
+        .drawer-item:hover { background: rgba(255, 255, 255, 0.06); color: #fff; }
+        .drawer-item.active {
+            background: linear-gradient(135deg, rgba(236, 72, 153, 0.18), rgba(139, 92, 246, 0.22));
+            border-color: rgba(168, 85, 247, 0.45);
+            color: #ffffff;
+            font-weight: 600;
+        }
+        .drawer-item.active svg { stroke: #e879f9; }
+        .drawer-item.premium-item {
+            background: rgba(250, 204, 21, 0.1);
+            border-color: rgba(250, 204, 21, 0.25);
+            color: #facc15;
+            font-weight: 600;
+            margin-top: 4px;
+        }
+        .drawer-footer { display: none; }
+
+        /* YouTube Feed Layout */
+        .yt-feed-wrap {
+            max-width: 1100px;
+            margin: 0 auto;
+            padding-bottom: 32px;
+        }
+        .active-player-box {
+            display: none;
+            margin: 14px 14px 20px;
+        }
+        .active-player-box.show { display: block; }
+
+        .yt-feed {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 18px;
+        }
+        @media (min-width: 680px) {
+            .yt-feed {
+                grid-template-columns: repeat(2, 1fr);
+                padding: 16px;
+                gap: 20px;
+            }
+        }
+        @media (min-width: 1024px) {
+            .yt-feed {
+                grid-template-columns: repeat(3, 1fr);
+            }
+        }
+
+        .yt-card {
+            cursor: pointer;
+            display: flex;
+            flex-direction: column;
+            transition: opacity 0.15s;
+        }
+        .yt-card:active { opacity: 0.85; }
+
+        .yt-thumb-box {
+            position: relative;
+            width: 100%;
+            aspect-ratio: 16 / 9;
+            background: #141428;
+            overflow: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        @media (min-width: 680px) {
+            .yt-thumb-box {
+                border-radius: 12px;
+            }
+        }
+        .yt-thumb-box img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            display: block;
+        }
+        .yt-thumb-fallback {
+            width: 52px;
+            height: 52px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #ec4899, #8b5cf6);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #fff;
+            font-size: 1.25rem;
+        }
+        .yt-duration {
+            position: absolute;
+            bottom: 8px;
+            right: 8px;
+            background: rgba(0, 0, 0, 0.84);
+            color: #ffffff;
+            font-size: 0.76rem;
+            font-weight: 600;
+            letter-spacing: 0.02em;
+            padding: 2px 6px;
+            border-radius: 4px;
+            line-height: 1.3;
+        }
+
+        .yt-title {
+            padding: 10px 14px 4px;
+            font-size: 0.98rem;
+            font-weight: 500;
+            color: #f1f5f9;
+            line-height: 1.38;
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
+            word-break: break-word;
+        }
+        @media (min-width: 680px) {
+            .yt-title {
+                padding: 10px 2px 4px;
+            }
+        }
+
+        .yt-empty {
+            text-align: center;
+            color: #94a3b8;
+            padding: 48px 16px;
+            font-size: 0.95rem;
+        }
+    </style>
+</head>
+<body>
+
+<header class="header">
+    <div class="header-left">
+        <button type="button" class="more-btn" id="moreMenuBtn" aria-label="Open Menu">
+            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#f8fafc" stroke-width="2.2" stroke-linecap="round">
+                <line x1="3" y1="6" x2="21" y2="6" />
+                <line x1="3" y1="12" x2="21" y2="12" />
+                <line x1="3" y1="18" x2="21" y2="18" />
+            </svg>
+        </button>
+
+        <a href="/" class="logo">
+            <span class="logo-icon">▶</span>
+            YouTera<span>Play</span>
+        </a>
+    </div>
+</header>
+
+<div class="drawer-backdrop" id="drawerBackdrop"></div>
+
+<aside class="side-drawer" id="sideDrawer" aria-hidden="true">
+    <div>
+        <div class="drawer-top">
+            <a href="/" class="logo">
+                <span class="logo-icon">▶</span>
+                YouTera<span>Play</span>
+            </a>
+            <button type="button" class="drawer-close" id="drawerCloseBtn" aria-label="Close Menu">
+                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+                    <line x1="18" y1="6" x2="6" y2="18" />
+                    <line x1="6" y1="6" x2="18" y2="18" />
+                </svg>
+            </button>
+        </div>
+
+        <nav class="drawer-nav">
+            <a href="/" class="drawer-item">
+                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+                    <polyline points="9 22 9 12 15 12 15 22" />
+                </svg>
+                <span>Home</span>
+            </a>
+
+            <a href="/trending" class="drawer-item active">
+                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="12" r="10" />
+                    <polygon points="10 8 16 12 10 16 10 8" />
+                </svg>
+                <span>Trending Videos</span>
+            </a>
+
+            <div class="drawer-item">
+                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="16 18 22 12 16 6" />
+                    <polyline points="8 6 2 12 8 18" />
+                </svg>
+                <span>API</span>
+            </div>
+
+            <div class="drawer-item premium-item">
+                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#facc15" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M2 4l3 12h14l3-12-6 7-4-7-4 7-6-7z" />
+                    <line x1="5" y1="20" x2="19" y2="20" />
+                </svg>
+                <span>Buy Premium</span>
+            </div>
+        </nav>
+    </div>
+    <div class="drawer-footer" id="drawerFooter"></div>
+</aside>
+
+<main class="yt-feed-wrap">
+    <section class="player-section active-player-box" id="playerBox">
+        <div class="player-heading">
+            <h2 id="nowPlayingTitle">Loading video...</h2>
+            <span class="live-badge" id="playerStatus">● LOADING</span>
+        </div>
+        <div class="video-container">
+            <video id="videoPlayer" controls playsinline preload="metadata"></video>
+        </div>
+    </section>
+
+    <div class="yt-feed" id="trendingGrid"></div>
+    <div class="yt-empty" id="emptyState" style="display:none;">
+        Abhi koi video nahi hai. Home page se koi TeraBox video play karein!
+    </div>
+</main>
+
+<script>
+    const moreBtn = document.getElementById("moreMenuBtn");
+    const closeBtn = document.getElementById("drawerCloseBtn");
+    const sideDrawer = document.getElementById("sideDrawer");
+    const backdrop = document.getElementById("drawerBackdrop");
+
+    moreBtn.addEventListener("click", () => {
+        sideDrawer.classList.add("open");
+        backdrop.classList.add("open");
+    });
+    function closeDrawer() {
+        sideDrawer.classList.remove("open");
+        backdrop.classList.remove("open");
+    }
+    closeBtn.addEventListener("click", closeDrawer);
+    backdrop.addEventListener("click", closeDrawer);
+
+    let hls = null;
+
+    function fmtDuration(s) {
+        if (!s || s <= 0) return "";
+        const h = Math.floor(s / 3600);
+        const m = Math.floor((s % 3600) / 60);
+        const sec = s % 60;
+        return (h > 0 ? h + ":" : "") + String(m).padStart(2, "0") + ":" + String(sec).padStart(2, "0");
+    }
+
+    function attachHls(streamUrl, title, badgeText) {
+        const box = document.getElementById("playerBox");
+        const video = document.getElementById("videoPlayer");
+        document.getElementById("nowPlayingTitle").textContent = title;
+        document.getElementById("playerStatus").textContent = badgeText;
+        box.classList.add("show");
+        box.scrollIntoView({ behavior: "smooth" });
+
+        if (hls) { hls.destroy(); hls = null; }
+        if (Hls.isSupported()) {
+            hls = new Hls();
+            hls.loadSource(streamUrl);
+            hls.attachMedia(video);
+            hls.on(Hls.Events.MANIFEST_PARSED, () => video.play());
+        } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
+            video.src = streamUrl;
+            video.play();
+        }
+    }
+
+    async function handleCardClick(video) {
+        if (video.cached_12h && video.play_url) {
+            attachHls(video.play_url, video.title, "● READY");
+            return;
+        }
+        const box = document.getElementById("playerBox");
+        document.getElementById("nowPlayingTitle").textContent = video.title;
+        document.getElementById("playerStatus").textContent = "● PREPARING...";
+        box.classList.add("show");
+        box.scrollIntoView({ behavior: "smooth" });
+
+        try {
+            const res = await fetch("/create?url=" + encodeURIComponent(video.share_url));
+            const data = await res.json();
+            if (!data.ok) {
+                document.getElementById("playerStatus").textContent = "● ERROR: " + data.error;
+                return;
+            }
+            attachHls(data.play_url, data.file || video.title, "● READY");
+            loadTrending();
+        } catch (err) {
+            document.getElementById("playerStatus").textContent = "● NETWORK ERROR";
+        }
+    }
+
+    async function loadTrending() {
+        const res = await fetch("/api/trending");
+        const data = await res.json();
+        const grid = document.getElementById("trendingGrid");
+        const empty = document.getElementById("emptyState");
+
+        if (!data.ok || !data.videos.length) {
+            grid.innerHTML = "";
+            empty.style.display = "block";
+            return;
+        }
+
+        empty.style.display = "none";
+        grid.innerHTML = "";
+
+        data.videos.forEach((v) => {
+            const durText = fmtDuration(v.duration_s);
+            const card = document.createElement("div");
+            card.className = "yt-card";
+            card.innerHTML = `
+                <div class="yt-thumb-box">
+                    ${v.thumbnail_url
+                        ? `<img src="${v.thumbnail_url}" alt="" loading="lazy" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">`
+                        : ``
+                    }
+                    <div class="yt-thumb-fallback" style="${v.thumbnail_url ? 'display:none;' : ''}">▶</div>
+                    ${durText ? `<span class="yt-duration">${durText}</span>` : ``}
+                </div>
+                <div class="yt-title">${v.title}</div>
+            `;
+            card.addEventListener("click", () => handleCardClick(v));
+            grid.appendChild(card);
+        });
+    }
+
+    loadTrending();
+</script>
+</body>
+</html>
