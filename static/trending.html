@@ -16,7 +16,8 @@
             background: #090914;
         }
         .header {
-            padding: 12px 14px !important;
+            padding: 0 18px !important;
+            height: 62px;
             margin: 0 !important;
             width: 100% !important;
             box-sizing: border-box;
@@ -47,11 +48,7 @@
             transition: opacity 0.25s ease, visibility 0.25s ease;
             z-index: 1000;
         }
-        .drawer-backdrop.open {
-            opacity: 1;
-            visibility: visible;
-            pointer-events: auto;
-        }
+        .drawer-backdrop.open { opacity: 1; visibility: visible; pointer-events: auto; }
         .side-drawer {
             position: fixed;
             top: 0; left: 0; bottom: 0;
@@ -68,10 +65,7 @@
             z-index: 1001;
             pointer-events: none;
         }
-        .side-drawer.open {
-            transform: translateX(0);
-            pointer-events: auto;
-        }
+        .side-drawer.open { transform: translateX(0); pointer-events: auto; }
         .drawer-top {
             display: flex;
             align-items: center;
@@ -122,7 +116,7 @@
         }
         .drawer-footer { display: none; }
 
-        /* Sticky Top Player matching Home Player UI with subtle side spacing & rounded corners */
+        /* Sticky Top Player */
         .sticky-player-shell {
             display: none;
             position: sticky;
@@ -130,67 +124,22 @@
             z-index: 500;
             width: 100%;
             background: #090914;
-            padding: 10px 12px 12px;
+            padding: 12px 14px 4px;
             box-sizing: border-box;
-            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+            border-bottom: 1px solid #202033;
         }
-        .sticky-player-shell.show {
-            display: block;
-        }
-        .sticky-player-inner {
-            max-width: 1076px;
-            margin: 0 auto;
-        }
-        .sticky-player-shell .video-container {
-            width: 100%;
-            aspect-ratio: 16 / 9;
-            border-radius: 14px;
-            overflow: hidden;
-            background: #000;
-            border: 1px solid rgba(255, 255, 255, 0.1);
-            position: relative;
-            margin: 0;
-        }
-        .sticky-player-shell video {
-            width: 100%;
-            height: 100%;
-            display: block;
-            object-fit: contain;
-            background: #000;
-        }
-        .sticky-player-shell .video-info {
-            margin-top: 10px;
-            padding: 10px 12px;
-            border-radius: 12px;
-            background: rgba(255, 255, 255, 0.03);
-            border: 1px solid rgba(255, 255, 255, 0.08);
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 10px;
-        }
-        .sticky-player-shell .video-info h3 {
-            font-size: 0.95rem;
-            font-weight: 600;
-            color: #f8fafc;
-            margin: 0 0 2px 0;
-            display: -webkit-box;
-            -webkit-line-clamp: 1;
-            -webkit-box-orient: vertical;
-            overflow: hidden;
-        }
-        .sticky-player-shell .video-info p {
-            font-size: 0.76rem;
-            color: #94a3b8;
-            margin: 0;
-        }
+        .sticky-player-shell.show { display: block; }
+        .sticky-player-inner { max-width: 1050px; margin: 0 auto; }
+        .sticky-player-shell .video-container { border-radius: 12px; }
+        .sticky-player-shell .video-info { padding: 12px 2px 4px; }
+        .sticky-player-shell .status { margin-top: 2px; min-height: 16px; font-size: 11px; }
 
-        /* Scrollable Feed with Subtle Side Spacing & Rounded Thumbnails */
+        /* Scrollable Recommended Videos Feed */
         .yt-feed-wrap {
             width: 100%;
-            max-width: 1100px;
+            max-width: 1050px;
             margin: 0 auto;
-            padding: 14px 12px 32px;
+            padding: 14px 14px 32px;
             box-sizing: border-box;
         }
         .yt-feed {
@@ -200,15 +149,10 @@
             width: 100%;
         }
         @media (min-width: 680px) {
-            .yt-feed {
-                grid-template-columns: repeat(2, 1fr);
-                gap: 20px;
-            }
+            .yt-feed { grid-template-columns: repeat(2, 1fr); gap: 20px; }
         }
         @media (min-width: 1024px) {
-            .yt-feed {
-                grid-template-columns: repeat(3, 1fr);
-            }
+            .yt-feed { grid-template-columns: repeat(3, 1fr); }
         }
 
         .yt-card {
@@ -226,9 +170,9 @@
             width: 100%;
             aspect-ratio: 16 / 9;
             background: #141428;
-            border-radius: 14px;
+            border-radius: 12px;
             overflow: hidden;
-            border: 1px solid rgba(255, 255, 255, 0.08);
+            border: 1px solid #292940;
             display: flex;
             align-items: center;
             justify-content: center;
@@ -267,7 +211,7 @@
         }
 
         .yt-title {
-            padding: 9px 4px 2px;
+            padding: 9px 2px 2px;
             font-size: 0.96rem;
             font-weight: 500;
             color: #f1f5f9;
@@ -282,7 +226,7 @@
 
         .yt-empty {
             text-align: center;
-            color: #94a3b8;
+            color: #85859c;
             padding: 44px 16px;
             font-size: 0.92rem;
         }
@@ -361,23 +305,28 @@
     <div class="drawer-footer" id="drawerFooter"></div>
 </aside>
 
-<!-- Sticky Top Player (Matches Home Player Design) -->
+<!-- Sticky Top Player (Uses untouched original player.js DOM IDs) -->
 <section class="sticky-player-shell" id="playerBox">
     <div class="sticky-player-inner">
-        <div class="video-container">
+        <div class="video-container" id="videoContainer">
             <video id="videoPlayer" controls playsinline preload="metadata"></video>
-            <div class="loading-overlay" id="loading" style="display:none;">
+            <div class="player-placeholder" id="placeholder" style="display:none;"></div>
+            <div class="loading-overlay" id="loading">
                 <div class="spinner"></div>
                 <p>Preparing your video...</p>
             </div>
         </div>
+
         <div class="video-info">
             <div>
-                <h3 id="nowPlayingTitle">No video selected</h3>
-                <p id="playerSubtext">Powered by YouTeraPlay</p>
+                <h3 id="videoTitle">No video selected</h3>
+                <p>Powered by YouTeraPlay</p>
             </div>
-            <span class="format-badge" id="playerStatus">HLS / M3U8</span>
         </div>
+        <div id="status" class="status"></div>
+        <!-- Hidden controls required by untouched original player.js -->
+        <input type="hidden" id="videoUrl">
+        <button type="button" id="playButton" style="display:none;"></button>
     </div>
 </section>
 
@@ -395,18 +344,11 @@
     const sideDrawer = document.getElementById("sideDrawer");
     const backdrop = document.getElementById("drawerBackdrop");
 
-    moreBtn.addEventListener("click", () => {
-        sideDrawer.classList.add("open");
-        backdrop.classList.add("open");
-    });
-    function closeDrawer() {
-        sideDrawer.classList.remove("open");
-        backdrop.classList.remove("open");
-    }
+    moreBtn.addEventListener("click", () => { sideDrawer.classList.add("open"); backdrop.classList.add("open"); });
+    function closeDrawer() { sideDrawer.classList.remove("open"); backdrop.classList.remove("open"); }
     closeBtn.addEventListener("click", closeDrawer);
     backdrop.addEventListener("click", closeDrawer);
 
-    let hls = null;
     let allVideos = [];
     let currentPlayingSurl = null;
 
@@ -416,15 +358,6 @@
         const m = Math.floor((s % 3600) / 60);
         const sec = s % 60;
         return (h > 0 ? h + ":" : "") + String(m).padStart(2, "0") + ":" + String(sec).padStart(2, "0");
-    }
-
-    function normalizeStreamUrl(rawUrl) {
-        try {
-            const u = new URL(rawUrl, window.location.origin);
-            return window.location.origin + u.pathname + u.search;
-        } catch {
-            return rawUrl;
-        }
     }
 
     function renderVideoList() {
@@ -462,88 +395,35 @@
                 </div>
                 <div class="yt-title">${v.title}</div>
             `;
-            card.addEventListener("click", () => handleCardClick(v));
+            card.addEventListener("click", () => {
+                currentPlayingSurl = v.surl;
+                renderVideoList();
+                document.getElementById("playerBox").classList.add("show");
+                window.scrollTo({ top: 0, behavior: "smooth" });
+
+                // Feed the video URL into the untouched original player.js flow
+                const urlInput = document.getElementById("videoUrl");
+                const playBtn = document.getElementById("playButton");
+                urlInput.value = (v.cached_12h && v.play_url) ? v.play_url : v.share_url;
+                document.getElementById("videoTitle").textContent = v.title;
+                playBtn.click();
+            });
             grid.appendChild(card);
         });
     }
 
-    function attachHls(streamUrl, title) {
-        const box = document.getElementById("playerBox");
-        const video = document.getElementById("videoPlayer");
-        const loading = document.getElementById("loading");
-        const finalUrl = normalizeStreamUrl(streamUrl);
-
-        loading.style.display = "none";
-        document.getElementById("nowPlayingTitle").textContent = title;
-        document.getElementById("playerSubtext").textContent = "Powered by YouTeraPlay";
-        document.getElementById("playerStatus").textContent = "HLS / M3U8";
-        box.classList.add("show");
-        window.scrollTo({ top: 0, behavior: "smooth" });
-
-        if (hls) { hls.destroy(); hls = null; }
-        if (window.Hls && Hls.isSupported()) {
-            hls = new Hls();
-            hls.loadSource(finalUrl);
-            hls.attachMedia(video);
-            hls.on(Hls.Events.MANIFEST_PARSED, () => {
-                video.play().catch(() => {});
-            });
-            hls.on(Hls.Events.ERROR, (event, data) => {
-                if (data && data.fatal) {
-                    document.getElementById("playerSubtext").textContent = "Playback failed. Please try again.";
-                }
-            });
-        } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
-            video.src = finalUrl;
-            video.play().catch(() => {});
-        }
-    }
-
-    async function handleCardClick(video) {
-        currentPlayingSurl = video.surl;
-        renderVideoList();
-
-        const box = document.getElementById("playerBox");
-        const loading = document.getElementById("loading");
-        document.getElementById("nowPlayingTitle").textContent = video.title;
-        box.classList.add("show");
-        window.scrollTo({ top: 0, behavior: "smooth" });
-
-        if (video.cached_12h && video.play_url) {
-            attachHls(video.play_url, video.title);
-            return;
-        }
-
-        loading.style.display = "flex";
-        document.getElementById("playerSubtext").textContent = "Resolving stream...";
-        try {
-            const res = await fetch("/create?url=" + encodeURIComponent(video.share_url));
-            const data = await res.json();
-            loading.style.display = "none";
-            if (!data.ok) {
-                document.getElementById("playerSubtext").textContent = data.error || "Unable to load stream.";
-                return;
-            }
-            attachHls(data.play_url, data.file || video.title);
-            await loadTrending(false);
-        } catch (err) {
-            loading.style.display = "none";
-            document.getElementById("playerSubtext").textContent = "Network error. Please try again.";
-        }
-    }
-
-    async function loadTrending(shouldRender = true) {
+    async function loadTrending() {
         const res = await fetch("/api/trending");
         const data = await res.json();
         if (data.ok) {
             allVideos = data.videos || [];
         }
-        if (shouldRender) {
-            renderVideoList();
-        }
+        renderVideoList();
     }
 
-    loadTrending(true);
+    loadTrending();
 </script>
+
+<script src="/static/player.js"></script>
 </body>
 </html>
