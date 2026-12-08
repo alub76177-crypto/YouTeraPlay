@@ -4,19 +4,11 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#090914">
-
     <title>YouTeraPlay - Your Videos, Your Player</title>
-
     <link rel="stylesheet" href="/static/style.css">
-
     <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
-
     <style>
-        .header-left {
-            display: flex;
-            align-items: center;
-            gap: 12px;
-        }
+        .header-left { display: flex; align-items: center; gap: 12px; }
         .more-btn {
             background: rgba(255, 255, 255, 0.06);
             border: 1px solid rgba(255, 255, 255, 0.12);
@@ -29,13 +21,8 @@
             cursor: pointer;
             padding: 0;
             flex-shrink: 0;
-            transition: background 0.2s;
         }
-        .more-btn:hover {
-            background: rgba(255, 255, 255, 0.14);
-        }
-
-        /* Backdrop Overlay */
+        .more-btn:hover { background: rgba(255, 255, 255, 0.14); }
         .drawer-backdrop {
             position: fixed;
             inset: 0;
@@ -43,20 +30,18 @@
             backdrop-filter: blur(3px);
             opacity: 0;
             visibility: hidden;
+            pointer-events: none;
             transition: opacity 0.25s ease, visibility 0.25s ease;
             z-index: 1000;
         }
         .drawer-backdrop.open {
             opacity: 1;
             visibility: visible;
+            pointer-events: auto;
         }
-
-        /* Left Slide-in Drawer */
         .side-drawer {
             position: fixed;
-            top: 0;
-            left: 0;
-            bottom: 0;
+            top: 0; left: 0; bottom: 0;
             width: 285px;
             max-width: 82vw;
             background: #0e0e1c;
@@ -68,12 +53,13 @@
             transform: translateX(-100%);
             transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
             z-index: 1001;
+            pointer-events: none;
             box-shadow: 12px 0 35px rgba(0, 0, 0, 0.6);
         }
         .side-drawer.open {
             transform: translateX(0);
+            pointer-events: auto;
         }
-
         .drawer-top {
             display: flex;
             align-items: center;
@@ -94,16 +80,7 @@
             justify-content: center;
             cursor: pointer;
         }
-        .drawer-close:hover {
-            background: rgba(255, 255, 255, 0.14);
-            color: #fff;
-        }
-
-        .drawer-nav {
-            display: flex;
-            flex-direction: column;
-            gap: 8px;
-        }
+        .drawer-nav { display: flex; flex-direction: column; gap: 8px; }
         .drawer-item {
             display: flex;
             align-items: center;
@@ -114,27 +91,17 @@
             text-decoration: none;
             font-size: 0.96rem;
             font-weight: 500;
-            transition: background 0.2s, color 0.2s;
-            cursor: pointer;
             border: 1px solid transparent;
+            cursor: pointer;
         }
-        .drawer-item:hover {
-            background: rgba(255, 255, 255, 0.06);
-            color: #fff;
-        }
-
-        /* Active Page Highlight */
+        .drawer-item:hover { background: rgba(255, 255, 255, 0.06); color: #fff; }
         .drawer-item.active {
             background: linear-gradient(135deg, rgba(236, 72, 153, 0.18), rgba(139, 92, 246, 0.22));
             border-color: rgba(168, 85, 247, 0.45);
             color: #ffffff;
             font-weight: 600;
         }
-        .drawer-item.active svg {
-            stroke: #e879f9;
-        }
-
-        /* Buy Premium Highlight Card */
+        .drawer-item.active svg { stroke: #e879f9; }
         .drawer-item.premium-item {
             background: rgba(250, 204, 21, 0.1);
             border-color: rgba(250, 204, 21, 0.25);
@@ -142,53 +109,7 @@
             font-weight: 600;
             margin-top: 4px;
         }
-        .drawer-item.premium-item:hover {
-            background: rgba(250, 204, 21, 0.18);
-        }
-
-        /* Bottom Gmail / Account Card */
-        .drawer-footer {
-            padding-top: 14px;
-            border-top: 1px solid rgba(255, 255, 255, 0.08);
-        }
-        .account-card {
-            display: flex;
-            align-items: center;
-            gap: 12px;
-            background: rgba(255, 255, 255, 0.04);
-            border: 1px solid rgba(255, 255, 255, 0.1);
-            border-radius: 14px;
-            padding: 12px;
-        }
-        .account-avatar {
-            width: 40px;
-            height: 40px;
-            border-radius: 50%;
-            background: linear-gradient(135deg, #ec4899, #8b5cf6);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            color: #fff;
-            flex-shrink: 0;
-        }
-        .account-details {
-            overflow: hidden;
-        }
-        .account-email {
-            font-size: 0.88rem;
-            font-weight: 600;
-            color: #f8fafc;
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
-        }
-        .account-badge {
-            font-size: 0.7rem;
-            font-weight: 700;
-            letter-spacing: 0.04em;
-            color: #a855f7;
-            margin-top: 2px;
-        }
+        .drawer-footer { display: none; }
     </style>
 </head>
 <body>
@@ -210,10 +131,8 @@
     </div>
 </header>
 
-<!-- Drawer Backdrop -->
 <div class="drawer-backdrop" id="drawerBackdrop"></div>
 
-<!-- Left Slide-in Drawer -->
 <aside class="side-drawer" id="sideDrawer" aria-hidden="true">
     <div>
         <div class="drawer-top">
@@ -230,8 +149,7 @@
         </div>
 
         <nav class="drawer-nav">
-            <!-- Home (Active Page) -->
-            <div class="drawer-item active" data-page="home">
+            <div class="drawer-item active" onclick="window.location.href='/'">
                 <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                     <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
                     <polyline points="9 22 9 12 15 12 15 22" />
@@ -239,8 +157,7 @@
                 <span>Home</span>
             </div>
 
-            <!-- Trending Videos -->
-            <div class="drawer-item" data-page="trending">
+            <div class="drawer-item" onclick="window.location.href='/trending'">
                 <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                     <circle cx="12" cy="12" r="10" />
                     <polygon points="10 8 16 12 10 16 10 8" />
@@ -248,8 +165,7 @@
                 <span>Trending Videos</span>
             </div>
 
-            <!-- API -->
-            <div class="drawer-item" data-page="api">
+            <div class="drawer-item">
                 <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                     <polyline points="16 18 22 12 16 6" />
                     <polyline points="8 6 2 12 8 18" />
@@ -257,8 +173,7 @@
                 <span>API</span>
             </div>
 
-            <!-- Buy Premium -->
-            <div class="drawer-item premium-item" data-page="premium">
+            <div class="drawer-item premium-item">
                 <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#facc15" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                     <path d="M2 4l3 12h14l3-12-6 7-4-7-4 7-6-7z" />
                     <line x1="5" y1="20" x2="19" y2="20" />
@@ -268,80 +183,40 @@
         </nav>
     </div>
 
-    <!-- Bottom Gmail Section -->
-    <div class="drawer-footer">
-        <div class="account-card">
-            <div class="account-avatar">
-                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <rect x="2" y="4" width="20" height="16" rx="2" />
-                    <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
-                </svg>
-            </div>
-            <div class="account-details">
-                <div class="account-email">user@gmail.com</div>
-                <div class="account-badge">ACCOUNT TYPE - FREE</div>
-            </div>
-        </div>
-    </div>
+    <div class="drawer-footer" id="drawerFooter"></div>
 </aside>
 
 <main class="container">
-
     <section class="hero">
         <div class="badge">YOUR PERSONAL VIDEO PLAYER</div>
-
-        <h1>Play your videos.<br>
-            <span>Without limits.</span>
-        </h1>
-
-        <p>Paste your TeraBox share link and enjoy your video
-           directly in our player.</p>
+        <h1>Play your videos.<br><span>Without limits.</span></h1>
+        <p>Paste your TeraBox share link and enjoy your video directly in our player.</p>
 
         <div class="input-box">
-            <input
-                type="url"
-                id="videoUrl"
-                placeholder="Paste your TeraBox share link here..."
-                autocomplete="off"
-            >
-
-            <button id="playButton">
-                <span>▶</span> Play Video
-            </button>
+            <input type="url" id="videoUrl" placeholder="Paste your TeraBox share link here..." autocomplete="off">
+            <button id="playButton"><span>▶</span> Play Video</button>
         </div>
 
-        <div id="status" class="status">
-            Supported format: TeraBox share links
-        </div>
+        <div id="status" class="status">Supported format: TeraBox share links</div>
     </section>
 
     <section class="player-section">
-
         <div class="player-heading">
             <h2>Video Player</h2>
             <span class="live-badge">● READY</span>
         </div>
 
         <div class="video-container" id="videoContainer">
-
-            <video
-                id="videoPlayer"
-                controls
-                playsinline
-                preload="metadata">
-            </video>
-
+            <video id="videoPlayer" controls playsinline preload="metadata"></video>
             <div class="player-placeholder" id="placeholder">
                 <div class="play-icon">▶</div>
                 <h3>Your video will appear here</h3>
                 <p>Paste a TeraBox link above to get started.</p>
             </div>
-
             <div class="loading-overlay" id="loading">
                 <div class="spinner"></div>
                 <p>Preparing your video...</p>
             </div>
-
         </div>
 
         <div class="video-info">
@@ -351,13 +226,11 @@
             </div>
             <span class="format-badge">HLS / M3U8</span>
         </div>
-
     </section>
 
     <footer>
         <p>© 2026 YouTeraPlay. Your Videos, Your Player.</p>
     </footer>
-
 </main>
 
 <script>
@@ -369,21 +242,16 @@
     function openDrawer() {
         sideDrawer.classList.add("open");
         backdrop.classList.add("open");
-        sideDrawer.setAttribute("aria-hidden", "false");
     }
-
     function closeDrawer() {
         sideDrawer.classList.remove("open");
         backdrop.classList.remove("open");
-        sideDrawer.setAttribute("aria-hidden", "true");
     }
-
     moreBtn.addEventListener("click", openDrawer);
     closeBtn.addEventListener("click", closeDrawer);
     backdrop.addEventListener("click", closeDrawer);
 </script>
 
 <script src="/static/player.js"></script>
-
 </body>
 </html>
