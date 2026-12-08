@@ -20,6 +20,17 @@ const app = express();
 app.use(cors());
 app.use(express.json({ limit: "16kb" }));
 app.use(express.urlencoded({ extended: true, limit: "16kb" }));
+
+// Live Activity Logger for Every Incoming Request
+app.use((req, res, next) => {
+  if (!req.path.startsWith("/static")) {
+    const target = req.body?.url || req.query?.url || req.query?.surl || req.query?.token || "";
+    const shortTarget = target ? ` | target=${String(target).slice(0, 45)}` : "";
+    logLine(`REQ ${req.method} ${req.path}${shortTarget}`);
+  }
+  next();
+});
+
 app.use("/static", express.static(path.join(__dirname, "static")));
 
 // Mount Modular Routes
