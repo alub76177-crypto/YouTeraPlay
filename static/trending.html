@@ -477,6 +477,13 @@
         if (mb <= 0) return "";
         return mb >= 1024 ? (mb / 1024).toFixed(2) + " GB" : Math.round(mb) + " MB";
     };
+    // "Jack_the_Giant_Slayer_[Hindi]_480P.mp4" -> "Jack the Giant Slayer [Hindi] 480P"
+    function cleanTitle(raw) {
+        let t = String(raw || "").trim().replace(/\.(mp4|mkv|avi|mov|webm|m4v|ts|flv|wmv|3gp)$/i, "").replace(/_+/g, " ");
+        if (!/\s/.test(t)) t = t.replace(/\./g, " ");
+        t = t.replace(/\s+/g, " ").trim();
+        return t || "Untitled video";
+    }
     const metaText = (v) => [fmtViews(v.views), fmtSize(v.size_mb)].filter(Boolean).join(" · ");
 
     /* ---------- Rendering ---------- */
@@ -485,7 +492,7 @@
         card.tabIndex = 0;
         card.setAttribute("role", "button");
         card.dataset.surl = v.surl;
-        card.setAttribute("aria-label", "Play " + (v.title || "video"));
+        card.setAttribute("aria-label", "Play " + cleanTitle(v.title));
 
         const thumb = el("div", "thumb");
         thumb.append(el("div", "thumb-fb", "▶"));
@@ -502,7 +509,7 @@
         if (d) thumb.append(el("span", "dur", d));
 
         const info = el("div", "ci");
-        info.append(el("h3", "", v.title || "Untitled video"), el("p", "", metaText(v)));
+        info.append(el("h3", "", cleanTitle(v.title)), el("p", "", metaText(v)));
         card.append(thumb, info);
         return card;
     }
@@ -530,7 +537,7 @@
 
     function visibleVideos() {
         const tokens = query.toLowerCase().split(/\s+/).filter(Boolean);
-        return videos.filter((v) => v.surl !== current && tokens.every((t) => (v.title || "").toLowerCase().includes(t)));
+        return videos.filter((v) => v.surl !== current && tokens.every((t) => (v.title + " " + cleanTitle(v.title)).toLowerCase().includes(t)));
     }
 
     function render() {
@@ -552,13 +559,29 @@
         grid.replaceChildren(...list.map(buildCard));
     }
 
+    /* ---------- Keep the real title; player.js would replace it with the URL's file name ---------- */
+    const titleEl = $("videoTitle"), statusEl = $("status");
+    let lockedTitle = "";
+    new MutationObserver(() => {
+        if (lockedTitle && titleEl.textContent !== lockedTitle) titleEl.textContent = lockedTitle;
+    }).observe(titleEl, { childList: true, characterData: true, subtree: true });
+
+    // Show only errors under the title; hide routine messages like "Video is ready to play."
+    new MutationObserver(() => {
+        const isError = statusEl.style.color === "rgb(251, 113, 133)";
+        statusEl.hidden = !(isError && statusEl.textContent.trim());
+    }).observe(statusEl, { childList: true, characterData: true, subtree: true });
+    statusEl.hidden = true;
+
     /* ---------- Playback (drives the existing player.js via its hidden controls) ---------- */
     function play(v) {
         current = v.surl;
         page.classList.add("watching");
-        $("videoTitle").textContent = v.title || "Untitled video";
+        lockedTitle = cleanTitle(v.title);
+        titleEl.textContent = lockedTitle;
         $("videoMeta").textContent = metaText(v);
-        document.title = (v.title || "Video") + " - YouTeraPlay";
+        statusEl.hidden = true;
+        document.title = lockedTitle + " - YouTeraPlay";
         $("videoUrl").value = (v.cached_12h && v.play_url) ? v.play_url : v.share_url;
         $("playButton").click();
         render();
