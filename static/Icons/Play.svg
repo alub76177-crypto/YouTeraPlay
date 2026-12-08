@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     viewBox="0 0 24 24"
+     width="24"
+     height="24"
+     fill="none">
+
+    <path
+        d="M7 4.8C7 4.05 7.82 3.59 8.47 3.98L20 10.9C20.63 11.28 20.63 12.72 20 13.1L8.47 20.02C7.82 20.41 7 19.95 7 19.2V4.8Z"
+        fill="white"/>
+</svg>
