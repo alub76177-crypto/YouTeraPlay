@@ -2,6 +2,7 @@
    Universal Video Player  —  player.js
    - Direct CDN HLS / DASH / MP4 / WebM / MKV / MP3 / TeraBox
    - Zero server video bandwidth (streams directly from CDN)
+   - Custom SVG controls (tap to show, auto-hide after 4s)
    - Gestures: seek, volume, brightness, multi-tap skip
    ========================================================= */
 
@@ -13,6 +14,8 @@ const CONFIG = {
     swipeSeekSpan: 90,                  // full-width swipe = 90 sec
     brightnessMin: 0.2,
     brightnessMax: 1.8,
+    controlsHide: 4000,                 // controls auto-hide after 4 sec of no activity
+    speeds: [0.5, 0.75, 1, 1.25, 1.5, 2],
     hlsCdn: "https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js",
     dashCdn: "https://cdn.jsdelivr.net/npm/dashjs@4.7.4/dist/dash.all.min.js"
 };
@@ -32,12 +35,37 @@ video.setAttribute("webkit-playsinline", "");
 video.setAttribute("x5-playsinline", "");           // Android WebView (X5)
 video.setAttribute("controlsList", "nodownload");
 video.preload = "auto";
-video.controls = true;
+video.controls = false;                              // native controls OFF, custom SVG controls ON
 
 let hls = null;
 let dash = null;
 let iframeEl = null;
 let session = 0;                                     // cancels stale async work
+
+/* =========================================================
+   SVG ICONS
+   ========================================================= */
+const svg = inner =>
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none">${inner}</svg>`;
+const S = `stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"`;
+
+const ICONS = {
+    play: svg(`<path d="M7 4.8C7 4.05 7.82 3.59 8.47 3.98L20 10.9C20.63 11.28 20.63 12.72 20 13.1L8.47 20.02C7.82 20.41 7 19.95 7 19.2V4.8Z" fill="currentColor"/>`),
+    pause: svg(`<rect x="5" y="3" width="5" height="18" rx="1.5" fill="currentColor"/><rect x="14" y="3" width="5" height="18" rx="1.5" fill="currentColor"/>`),
+    replay: svg(`<path d="M12 4.5a7.5 7.5 0 1 1-7.5 7.5" ${S}/><path d="M12 1.5L8.5 4.5L12 7.5" ${S}/>`),
+    back10: svg(`<path d="M12 4.5a7.5 7.5 0 1 1-7.07 5" ${S}/><path d="M12 1.5L8.5 4.5L12 7.5" ${S}/><text x="12" y="15.5" font-size="7.5" font-weight="700" text-anchor="middle" fill="currentColor" font-family="system-ui,sans-serif">10</text>`),
+    fwd10: svg(`<path d="M12 4.5a7.5 7.5 0 1 0 7.07 5" ${S}/><path d="M12 1.5L15.5 4.5L12 7.5" ${S}/><text x="12" y="15.5" font-size="7.5" font-weight="700" text-anchor="middle" fill="currentColor" font-family="system-ui,sans-serif">10</text>`),
+    rewind: svg(`<path d="M20 6.5v11l-8-5.5z" fill="currentColor"/><path d="M11.5 6.5v11l-8-5.5z" fill="currentColor"/>`),
+    forward: svg(`<path d="M4 6.5v11l8-5.5z" fill="currentColor"/><path d="M12.5 6.5v11l8-5.5z" fill="currentColor"/>`),
+    fullscreen: svg(`<path d="M4 9V5.5C4 4.67 4.67 4 5.5 4H9" ${S}/><path d="M15 4H18.5C19.33 4 20 4.67 20 5.5V9" ${S}/><path d="M20 15V18.5C20 19.33 19.33 20 18.5 20H15" ${S}/><path d="M9 20H5.5C4.67 20 4 19.33 4 18.5V15" ${S}/>`),
+    exitFullscreen: svg(`<path d="M9 4V7.5C9 8.33 8.33 9 7.5 9H4" ${S}/><path d="M20 9H16.5C15.67 9 15 8.33 15 7.5V4" ${S}/><path d="M15 20V16.5C15 15.67 15.67 15 16.5 15H20" ${S}/><path d="M4 15H7.5C8.33 15 9 15.67 9 16.5V20" ${S}/>`),
+    volumeUp: svg(`<path d="M4 9.5C4 9.22 4.22 9 4.5 9H7.5L12.2 4.9C12.85 4.34 13.8 4.8 13.8 5.65V18.35C13.8 19.2 12.85 19.66 12.2 19.1L7.5 15H4.5C4.22 15 4 14.78 4 14.5V9.5Z" fill="currentColor"/><path d="M16.8 9C17.7 9.8 18.2 10.85 18.2 12C18.2 13.15 17.7 14.2 16.8 15" ${S}/><path d="M19.2 6.5C20.7 7.9 21.5 9.85 21.5 12C21.5 14.15 20.7 16.1 19.2 17.5" ${S}/>`),
+    volumeDown: svg(`<path d="M4 9.5C4 9.22 4.22 9 4.5 9H7.5L12.2 4.9C12.85 4.34 13.8 4.8 13.8 5.65V18.35C13.8 19.2 12.85 19.66 12.2 19.1L7.5 15H4.5C4.22 15 4 14.78 4 14.5V9.5Z" fill="currentColor"/><path d="M16.8 9C17.7 9.8 18.2 10.85 18.2 12C18.2 13.15 17.7 14.2 16.8 15" ${S}/>`),
+    mute: svg(`<path d="M4 9.5C4 9.22 4.22 9 4.5 9H7.5L12.2 4.9C12.85 4.34 13.8 4.8 13.8 5.65V18.35C13.8 19.2 12.85 19.66 12.2 19.1L7.5 15H4.5C4.22 15 4 14.78 4 14.5V9.5Z" fill="currentColor"/><path d="M16.5 9.5L21 14.5M21 9.5L16.5 14.5" ${S}/>`),
+    brightnessUp: svg(`<circle cx="12" cy="12" r="4.5" fill="currentColor"/><path d="M12 2.5V4.5M12 19.5V21.5M2.5 12H4.5M19.5 12H21.5M5.3 5.3L6.7 6.7M17.3 17.3L18.7 18.7M5.3 18.7L6.7 17.3M17.3 6.7L18.7 5.3" ${S}/>`),
+    brightnessDown: svg(`<circle cx="12" cy="12" r="3" fill="currentColor"/><path d="M12 4V5.5M12 18.5V20M4 12H5.5M18.5 12H20M6.3 6.3L7.3 7.3M16.7 16.7L17.7 17.7M6.3 17.7L7.3 16.7M16.7 7.3L17.7 6.3" ${S}/>`),
+    pip: svg(`<rect x="3" y="5" width="18" height="14" rx="2.5" ${S}/><rect x="11.5" y="11" width="7" height="5" rx="1" fill="currentColor"/>`)
+};
 
 /* ---------- UI helpers ---------- */
 function setStatus(message, error = false, html = false) {
@@ -166,6 +194,7 @@ function removeIframe() {
     if (iframeEl) { iframeEl.remove(); iframeEl = null; }
     video.style.display = "";
     layer.style.display = "";
+    ui.style.display = "";
 }
 
 function stopPlayer() {
@@ -333,6 +362,7 @@ function showEmbed(src, originalUrl, reason) {
     video.pause();
     video.style.display = "none";
     layer.style.display = "none";
+    ui.style.display = "none";
     if (iframeEl) iframeEl.remove();
 
     iframeEl = document.createElement("iframe");
@@ -466,30 +496,79 @@ async function startPlayer() {
 }
 
 /* =========================================================
-   Gesture layer (touch + mouse via Pointer Events)
+   Styles (gesture layer + custom controls)
    ========================================================= */
 const css = document.createElement("style");
 css.textContent = `
-.pg-layer{position:absolute;left:0;right:0;top:0;bottom:56px;z-index:5;touch-action:none;
+.pg-layer{position:absolute;inset:0;z-index:5;touch-action:none;
   user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
 .pg-hud{position:absolute;top:14%;left:50%;transform:translateX(-50%);min-width:150px;padding:10px 16px;
   border-radius:14px;background:rgba(0,0,0,.65);color:#fff;font:600 15px system-ui,sans-serif;
   text-align:center;opacity:0;pointer-events:none;transition:opacity .15s;z-index:6;backdrop-filter:blur(6px)}
 .pg-hud.show{opacity:1}
+.pg-hud .pg-row{display:flex;align-items:center;justify-content:center;gap:8px}
+.pg-hud svg{width:22px;height:22px;flex:none}
 .pg-hud .pg-bar{height:5px;margin-top:8px;border-radius:5px;background:rgba(255,255,255,.25);overflow:hidden}
 .pg-hud .pg-bar i{display:block;height:100%;width:0;background:#a78bfa;border-radius:5px}
 .pg-skip{position:absolute;top:0;bottom:0;width:38%;display:flex;align-items:center;justify-content:center;
-  flex-direction:column;color:#fff;font:700 18px system-ui,sans-serif;background:rgba(255,255,255,.14);
+  flex-direction:column;gap:4px;color:#fff;font:700 16px system-ui,sans-serif;background:rgba(255,255,255,.14);
   opacity:0;pointer-events:none;transition:opacity .2s;z-index:6}
 .pg-skip.left{left:0;border-radius:0 100% 100% 0/0 50% 50% 0}
 .pg-skip.right{right:0;border-radius:100% 0 0 100%/50% 0 0 50%}
 .pg-skip.show{opacity:1}
-.pg-skip span{font-size:30px;line-height:1}
+.pg-skip svg{width:34px;height:34px}
+
+/* ---- custom controls ---- */
+.pg-ui,.pg-ui *{box-sizing:border-box}
+.pg-ui{position:absolute;inset:0;z-index:7;pointer-events:none;opacity:0;transition:opacity .25s;
+  color:#fff;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;user-select:none;-webkit-user-select:none}
+.pg-ui.show{opacity:1}
+.pg-btn{background:none;border:0;color:#fff;width:44px;height:44px;border-radius:50%;padding:0;cursor:pointer;
+  display:flex;align-items:center;justify-content:center;pointer-events:none;flex:none;outline:none;
+  -webkit-tap-highlight-color:transparent;transition:background .15s,transform .1s}
+.pg-ui.show .pg-btn,.pg-ui.show .pg-seek{pointer-events:auto}
+.pg-btn:active{background:rgba(255,255,255,.22);transform:scale(.92)}
+.pg-btn:focus-visible{box-shadow:0 0 0 2px #a78bfa}
+.pg-btn svg{width:26px;height:26px;filter:drop-shadow(0 1px 2px rgba(0,0,0,.5))}
+.pg-btn[hidden]{display:none}
+
+.pg-top{position:absolute;top:0;left:0;right:0;display:flex;align-items:center;gap:6px;
+  padding:max(8px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) 18px max(14px,env(safe-area-inset-left));
+  background:linear-gradient(rgba(0,0,0,.75),transparent)}
+.pg-name{flex:1;min-width:0;font-weight:600;font-size:15px;white-space:nowrap;overflow:hidden;
+  text-overflow:ellipsis;text-shadow:0 1px 3px rgba(0,0,0,.6)}
+.pg-txt{width:auto;min-width:48px;padding:0 12px;border-radius:20px;font:700 14px system-ui,sans-serif;height:36px}
+
+.pg-center{position:absolute;top:50%;left:0;right:0;transform:translateY(-50%);display:flex;
+  justify-content:center;align-items:center;gap:clamp(18px,9vw,60px);pointer-events:none}
+.pg-mid svg{width:40px;height:40px}
+.pg-mid{width:56px;height:56px}
+.pg-big{width:68px;height:68px;background:rgba(0,0,0,.5);backdrop-filter:blur(4px)}
+.pg-big svg{width:38px;height:38px}
+
+.pg-bottom{position:absolute;bottom:0;left:0;right:0;
+  padding:22px max(14px,env(safe-area-inset-right)) max(6px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left));
+  background:linear-gradient(transparent,rgba(0,0,0,.8))}
+.pg-seek{position:relative;height:28px;display:flex;align-items:center;cursor:pointer;touch-action:none}
+.pg-track{position:relative;width:100%;height:4px;border-radius:4px;background:rgba(255,255,255,.3);transition:height .12s}
+.pg-seek:hover .pg-track,.pg-seek.active .pg-track{height:6px}
+.pg-buf,.pg-fill{position:absolute;left:0;top:0;height:100%;border-radius:4px;width:0}
+.pg-buf{background:rgba(255,255,255,.35)}
+.pg-fill{background:#a78bfa}
+.pg-thumb{position:absolute;top:50%;left:0;width:14px;height:14px;border-radius:50%;background:#fff;
+  transform:translate(-50%,-50%);box-shadow:0 0 0 3px rgba(167,139,250,.45),0 1px 4px rgba(0,0,0,.5);transition:transform .12s}
+.pg-seek.active .pg-thumb{transform:translate(-50%,-50%) scale(1.3)}
+.pg-row2{display:flex;align-items:center;gap:4px}
+.pg-time{flex:1;font-size:13px;font-variant-numeric:tabular-nums;text-shadow:0 1px 3px rgba(0,0,0,.6)}
+.pg-time b{opacity:.65;font-weight:500}
 `;
 document.head.appendChild(css);
 
 if (getComputedStyle(host).position === "static") host.style.position = "relative";
 
+/* =========================================================
+   Gesture layer + HUD + custom controls DOM
+   ========================================================= */
 const layer = document.createElement("div");
 layer.className = "pg-layer";
 const hud = document.createElement("div");
@@ -498,12 +577,191 @@ const skipL = document.createElement("div");
 skipL.className = "pg-skip left";
 const skipR = document.createElement("div");
 skipR.className = "pg-skip right";
-host.append(layer, hud, skipL, skipR);
+
+const ui = document.createElement("div");
+ui.className = "pg-ui";
+ui.innerHTML = `
+  <div class="pg-top">
+    <div class="pg-name"></div>
+    <button class="pg-btn pg-txt" data-act="speed" aria-label="Playback speed">1x</button>
+    <button class="pg-btn" data-act="pip" aria-label="Picture in picture">${ICONS.pip}</button>
+  </div>
+  <div class="pg-center">
+    <button class="pg-btn pg-mid" data-act="back" aria-label="Back 10 seconds">${ICONS.back10}</button>
+    <button class="pg-btn pg-big" data-act="play" aria-label="Play or pause">${ICONS.play}</button>
+    <button class="pg-btn pg-mid" data-act="fwd" aria-label="Forward 10 seconds">${ICONS.fwd10}</button>
+  </div>
+  <div class="pg-bottom">
+    <div class="pg-seek" role="slider" aria-label="Seek">
+      <div class="pg-track"><div class="pg-buf"></div><div class="pg-fill"></div><div class="pg-thumb"></div></div>
+    </div>
+    <div class="pg-row2">
+      <div class="pg-time"><span class="pg-cur">0:00</span> <b>/</b> <span class="pg-dur">0:00</span></div>
+      <button class="pg-btn" data-act="vol" aria-label="Mute or unmute">${ICONS.volumeUp}</button>
+      <button class="pg-btn" data-act="fs" aria-label="Fullscreen">${ICONS.fullscreen}</button>
+    </div>
+  </div>`;
+
+host.append(layer, hud, skipL, skipR, ui);
+
+const $ = s => ui.querySelector(s);
+const uiName = $(".pg-name"), uiSpeed = $('[data-act="speed"]'), uiPip = $('[data-act="pip"]');
+const uiPlay = $('[data-act="play"]'), uiVol = $('[data-act="vol"]'), uiFs = $('[data-act="fs"]');
+const seekEl = $(".pg-seek"), bufEl = $(".pg-buf"), fillEl = $(".pg-fill"), thumbEl = $(".pg-thumb");
+const curEl = $(".pg-cur"), durEl = $(".pg-dur");
+
+// keep title in sync with #videoTitle
+const syncTitle = () => { uiName.textContent = title.textContent; };
+new MutationObserver(syncTitle).observe(title, { childList: true, characterData: true, subtree: true });
+syncTitle();
+
+if (!(document.pictureInPictureEnabled && video.requestPictureInPicture)) uiPip.hidden = true;
+
+/* ---- Show / auto-hide (4 sec) ---- */
+let uiTimer = null, uiVisible = false, seeking = false;
+
+function armHide() {
+    clearTimeout(uiTimer);
+    uiTimer = setTimeout(hideUI, CONFIG.controlsHide);
+}
+function showUI() {
+    uiVisible = true;
+    ui.classList.add("show");
+    armHide();
+}
+function hideUI() {
+    if (seeking) return armHide();
+    uiVisible = false;
+    ui.classList.remove("show");
+    clearTimeout(uiTimer);
+}
+function toggleUI() { uiVisible ? hideUI() : showUI(); }
+
+// any interaction with controls restarts the 4s timer
+ui.addEventListener("pointerdown", () => { if (uiVisible) armHide(); });
+
+// desktop: hovering the player shows controls
+host.addEventListener("pointermove", e => { if (e.pointerType === "mouse" && !iframeEl) showUI(); });
+
+/* ---- Render helpers ---- */
+function renderTime(t) {
+    const d = video.duration;
+    curEl.textContent = fmt(t);
+    durEl.textContent = isNaN(d) ? "0:00" : fmt(d);
+    const pct = isFinite(d) && d > 0 ? clamp(t / d, 0, 1) * 100 : 0;
+    fillEl.style.width = pct + "%";
+    thumbEl.style.left = pct + "%";
+    seekEl.style.visibility = isFinite(d) || isNaN(d) ? "" : "hidden";
+}
+function renderBuffer() {
+    const d = video.duration, b = video.buffered;
+    if (!isFinite(d) || !d || !b.length) { bufEl.style.width = "0"; return; }
+    let end = 0;
+    for (let i = 0; i < b.length; i++) {
+        if (b.start(i) <= video.currentTime + 0.5 && b.end(i) >= end) end = b.end(i);
+    }
+    bufEl.style.width = clamp(end / d, 0, 1) * 100 + "%";
+}
+function renderPlayIcon() {
+    uiPlay.innerHTML = video.ended ? ICONS.replay : video.paused ? ICONS.play : ICONS.pause;
+}
+function volIcon(level) {
+    return level === 0 ? ICONS.mute : level < 0.5 ? ICONS.volumeDown : ICONS.volumeUp;
+}
+function renderVolIcon() { uiVol.innerHTML = volIcon(video.muted ? 0 : video.volume); }
+function isFs() { return document.fullscreenElement || document.webkitFullscreenElement; }
+function renderFsIcon() { uiFs.innerHTML = isFs() ? ICONS.exitFullscreen : ICONS.fullscreen; }
+
+video.addEventListener("timeupdate", () => { if (!seeking) renderTime(video.currentTime); });
+["loadedmetadata", "durationchange", "emptied"].forEach(ev =>
+    video.addEventListener(ev, () => { renderTime(video.currentTime || 0); renderBuffer(); }));
+video.addEventListener("progress", renderBuffer);
+["play", "pause", "ended", "playing", "emptied"].forEach(ev => video.addEventListener(ev, renderPlayIcon));
+video.addEventListener("volumechange", renderVolIcon);
+video.addEventListener("ratechange", () => { uiSpeed.textContent = video.playbackRate + "x"; });
+video.addEventListener("ended", showUI);
+["fullscreenchange", "webkitfullscreenchange"].forEach(ev => document.addEventListener(ev, renderFsIcon));
+renderTime(0); renderPlayIcon(); renderVolIcon();
+
+/* ---- Seek bar (drag + tap) ---- */
+let scrubT = 0;
+function scrub(e) {
+    const r = seekEl.getBoundingClientRect();
+    scrubT = clamp((e.clientX - r.left) / r.width, 0, 1) * video.duration;
+    renderTime(scrubT);
+}
+seekEl.addEventListener("pointerdown", e => {
+    if (!isFinite(video.duration)) return;
+    seeking = true;
+    seekEl.classList.add("active");
+    try { seekEl.setPointerCapture(e.pointerId); } catch { }
+    scrub(e);
+});
+seekEl.addEventListener("pointermove", e => { if (seeking) { scrub(e); armHide(); } });
+function endScrub() {
+    if (!seeking) return;
+    seeking = false;
+    seekEl.classList.remove("active");
+    seekTo(scrubT);
+    armHide();
+}
+seekEl.addEventListener("pointerup", endScrub);
+seekEl.addEventListener("pointercancel", endScrub);
+
+/* ---- Fullscreen ---- */
+function toggleFs() {
+    if (isFs()) {
+        (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+        try { screen.orientation.unlock(); } catch { }
+        return;
+    }
+    const req = host.requestFullscreen || host.webkitRequestFullscreen;
+    if (req) {
+        Promise.resolve(req.call(host)).then(() => {
+            try { screen.orientation.lock("landscape").catch(() => { }); } catch { }
+        }).catch(() => { });
+    } else if (video.webkitEnterFullscreen) {
+        video.webkitEnterFullscreen();               // iPhone Safari
+    }
+}
+
+/* ---- Button actions ---- */
+function togglePlay() {
+    if (video.ended) { seekTo(0); video.play().catch(() => { }); }
+    else video.paused ? video.play().catch(() => { }) : video.pause();
+}
+
+ui.addEventListener("click", e => {
+    const b = e.target.closest("[data-act]");
+    if (!b) return;
+    armHide();
+    switch (b.dataset.act) {
+        case "play": togglePlay(); break;
+        case "back": seekTo(video.currentTime - CONFIG.skipStep); showHud(ICONS.rewind, `-${CONFIG.skipStep}s`); break;
+        case "fwd": seekTo(video.currentTime + CONFIG.skipStep); showHud(ICONS.forward, `+${CONFIG.skipStep}s`); break;
+        case "vol":
+            video.muted = !video.muted;
+            if (!video.muted && video.volume === 0) video.volume = 0.5;
+            showHud(volIcon(video.muted ? 0 : video.volume), video.muted ? "Muted" : Math.round(video.volume * 100) + "%",
+                video.muted ? 0 : video.volume);
+            break;
+        case "fs": toggleFs(); break;
+        case "speed": {
+            const i = CONFIG.speeds.indexOf(video.playbackRate);
+            video.playbackRate = CONFIG.speeds[(i + 1) % CONFIG.speeds.length];
+            break;
+        }
+        case "pip":
+            if (document.pictureInPictureElement) document.exitPictureInPicture().catch(() => { });
+            else video.requestPictureInPicture().catch(() => { });
+            break;
+    }
+});
 
 /* ---- HUD ---- */
 let hudTimer = null;
 function showHud(icon, text, ratio) {
-    hud.innerHTML = `<div>${icon} ${text}</div>` +
+    hud.innerHTML = `<div class="pg-row">${icon}<span>${text}</span></div>` +
         (ratio === undefined ? "" : `<div class="pg-bar"><i style="width:${clamp(ratio, 0, 1) * 100}%"></i></div>`);
     hud.classList.add("show");
     clearTimeout(hudTimer);
@@ -518,18 +776,21 @@ applyBrightness();
 video.volume = clamp(store.get("pg_volume", 1), 0, 1);
 
 function setVolume(v) {
+    const old = video.muted ? 0 : video.volume;
     v = clamp(v, 0, 1);
     video.volume = v;
     video.muted = v === 0;
     store.set("pg_volume", v);
-    showHud(v === 0 ? "🔇" : v < 0.5 ? "🔉" : "🔊", Math.round(v * 100) + "%", v);
+    const icon = v === 0 ? ICONS.mute : v >= old ? ICONS.volumeUp : ICONS.volumeDown;
+    showHud(icon, Math.round(v * 100) + "%", v);
 }
 function setBrightness(b) {
+    const old = brightness;
     brightness = clamp(b, CONFIG.brightnessMin, CONFIG.brightnessMax);
     store.set("pg_brightness", brightness);
     applyBrightness();
     const r = (brightness - CONFIG.brightnessMin) / (CONFIG.brightnessMax - CONFIG.brightnessMin);
-    showHud("🔆", Math.round(brightness * 100) + "%", r);
+    showHud(brightness >= old ? ICONS.brightnessUp : ICONS.brightnessDown, Math.round(brightness * 100) + "%", r);
 }
 
 /* ---- Seeking ---- */
@@ -547,13 +808,13 @@ let tapCount = 0, tapZone = null, tapTimer = null, lastTapTime = 0;
 
 function flashSkip(zone, seconds) {
     const el = zone === "left" ? skipL : skipR;
-    el.innerHTML = `<span>${zone === "left" ? "⏪" : "⏩"}</span>${seconds} sec`;
+    el.innerHTML = `${zone === "left" ? ICONS.rewind : ICONS.forward}<div>${seconds} sec</div>`;
     el.classList.add("show");
     clearTimeout(el._t);
     el._t = setTimeout(() => el.classList.remove("show"), 600);
 }
 
-function handleTap(zone) {
+function handleTap(zone, pointerType) {
     const now = Date.now();
     if (zone !== tapZone || now - lastTapTime > 350) tapCount = 0;
     tapZone = zone;
@@ -565,7 +826,9 @@ function handleTap(zone) {
 
     tapTimer = setTimeout(() => {
         if (tapCount === 1) {
-            video.paused ? video.play().catch(() => { }) : video.pause();
+            // touch: single tap shows/hides controls | mouse: click = play/pause
+            if (pointerType === "mouse") { togglePlay(); showUI(); }
+            else toggleUI();
         } else {
             const delta = (tapCount - 1) * CONFIG.skipStep * (zone === "left" ? -1 : 1);
             seekTo(video.currentTime + delta);
@@ -603,7 +866,8 @@ layer.addEventListener("pointermove", e => {
         const span = isFinite(video.duration) ? Math.min(video.duration, CONFIG.swipeSeekSpan) : CONFIG.swipeSeekSpan;
         g.target = clamp(g.time + (dx / g.w) * span, 0, seekLimit());
         const diff = g.target - g.time;
-        showHud(diff >= 0 ? "⏩" : "⏪", `${diff >= 0 ? "+" : "-"}${Math.abs(Math.round(diff))}s  (${fmt(g.target)})`);
+        showHud(diff >= 0 ? ICONS.forward : ICONS.rewind,
+            `${diff >= 0 ? "+" : "-"}${Math.abs(Math.round(diff))}s  (${fmt(g.target)})`);
     } else {
         const change = -dy / (g.h * 0.8);                     // swipe up = increase
         if (g.zone === "right") setVolume(g.vol + change);
@@ -618,7 +882,7 @@ function endGesture(e) {
 
     if (gesture.mode === "seek") { seekTo(gesture.target); hideHud(); }
     else if (gesture.mode === "vertical") hideHud();
-    else if (e.type === "pointerup" && Date.now() - gesture.t < 400) handleTap(gesture.zone);
+    else if (e.type === "pointerup" && Date.now() - gesture.t < 400) handleTap(gesture.zone, e.pointerType);
 }
 layer.addEventListener("pointerup", endGesture);
 layer.addEventListener("pointercancel", endGesture);
@@ -634,18 +898,16 @@ layer.addEventListener("wheel", e => {
 document.addEventListener("keydown", e => {
     if (e.target === input || e.target.isContentEditable) return;
     switch (e.key) {
-        case "ArrowRight": seekTo(video.currentTime + 10); showHud("⏩", "+10s"); break;
-        case "ArrowLeft": seekTo(video.currentTime - 10); showHud("⏪", "-10s"); break;
+        case "ArrowRight": seekTo(video.currentTime + 10); showHud(ICONS.forward, "+10s"); break;
+        case "ArrowLeft": seekTo(video.currentTime - 10); showHud(ICONS.rewind, "-10s"); break;
         case "ArrowUp": e.preventDefault(); setVolume((video.muted ? 0 : video.volume) + 0.05); break;
         case "ArrowDown": e.preventDefault(); setVolume((video.muted ? 0 : video.volume) - 0.05); break;
-        case " ": case "k": e.preventDefault(); video.paused ? video.play().catch(() => { }) : video.pause(); break;
-        case "m": video.muted = !video.muted; showHud(video.muted ? "🔇" : "🔊", video.muted ? "Muted" : "Unmuted"); break;
-        case "f":
-            if (document.fullscreenElement) document.exitFullscreen();
-            else (host.requestFullscreen || host.webkitRequestFullscreen || (() => { })).call(host);
-            break;
+        case " ": case "k": e.preventDefault(); togglePlay(); break;
+        case "m": video.muted = !video.muted; showHud(volIcon(video.muted ? 0 : video.volume), video.muted ? "Muted" : "Unmuted"); break;
+        case "f": toggleFs(); break;
         default: return;
     }
+    if (!iframeEl) showUI();
 });
 
 /* ---- Events ---- */
