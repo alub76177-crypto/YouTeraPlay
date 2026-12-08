@@ -519,6 +519,7 @@ css.textContent = `
 .pg-skip svg{width:34px;height:34px}
 
 /* ---- custom controls ---- */
+.pg-full{position:fixed!important;z-index:2147483000!important;background:#000!important;border-radius:0!important}
 .pg-ui,.pg-ui *{box-sizing:border-box}
 .pg-ui{position:absolute;inset:0;z-index:7;pointer-events:none;opacity:0;transition:opacity .25s;
   color:#fff;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;user-select:none;-webkit-user-select:none}
@@ -669,8 +670,8 @@ function volIcon(level) {
     return level === 0 ? ICONS.mute : level < 0.5 ? ICONS.volumeDown : ICONS.volumeUp;
 }
 function renderVolIcon() { uiVol.innerHTML = volIcon(video.muted ? 0 : video.volume); }
-function isFs() { return document.fullscreenElement || document.webkitFullscreenElement; }
-function renderFsIcon() { uiFs.innerHTML = isFs() ? ICONS.exitFullscreen : ICONS.fullscreen; }
+let fsOn = false, nativeFs = false, lockFailed = false, savedCss = "";
+function renderFsIcon() { uiFs.innerHTML = fsOn ? ICONS.exitFullscreen : ICONS.fullscreen; }
 
 video.addEventListener("timeupdate", () => { if (!seeking) renderTime(video.currentTime); });
 ["loadedmetadata", "durationchange", "emptied"].forEach(ev =>
@@ -680,14 +681,20 @@ video.addEventListener("progress", renderBuffer);
 video.addEventListener("volumechange", renderVolIcon);
 video.addEventListener("ratechange", () => { uiSpeed.textContent = video.playbackRate + "x"; });
 video.addEventListener("ended", showUI);
-["fullscreenchange", "webkitfullscreenchange"].forEach(ev => document.addEventListener(ev, renderFsIcon));
+["fullscreenchange", "webkitfullscreenchange"].forEach(ev => document.addEventListener(ev, () => {
+    // user left native fullscreen (back button / Esc) -> clean up our layout too
+    if (fsOn && nativeFs && !(document.fullscreenElement || document.webkitFullscreenElement)) exitFs();
+}));
+window.addEventListener("resize", () => { if (fsOn) applyFsLayout(); });
+window.addEventListener("orientationchange", () => { if (fsOn) setTimeout(applyFsLayout, 250); });
 renderTime(0); renderPlayIcon(); renderVolIcon();
 
 /* ---- Seek bar (drag + tap) ---- */
 let scrubT = 0;
 function scrub(e) {
     const r = seekEl.getBoundingClientRect();
-    scrubT = clamp((e.clientX - r.left) / r.width, 0, 1) * video.duration;
+    const ratio = isRot() ? (e.clientY - r.top) / r.height : (e.clientX - r.left) / r.width;
+    scrubT = clamp(ratio, 0, 1) * video.duration;
     renderTime(scrubT);
 }
 seekEl.addEventListener("pointerdown", e => {
@@ -708,22 +715,71 @@ function endScrub() {
 seekEl.addEventListener("pointerup", endScrub);
 seekEl.addEventListener("pointercancel", endScrub);
 
-/* ---- Fullscreen ---- */
-function toggleFs() {
-    if (isFs()) {
-        (document.exitFullscreen || document.webkitExitFullscreen).call(document);
-        try { screen.orientation.unlock(); } catch { }
-        return;
-    }
-    const req = host.requestFullscreen || host.webkitRequestFullscreen;
-    if (req) {
-        Promise.resolve(req.call(host)).then(() => {
-            try { screen.orientation.lock("landscape").catch(() => { }); } catch { }
-        }).catch(() => { });
-    } else if (video.webkitEnterFullscreen) {
-        video.webkitEnterFullscreen();               // iPhone Safari
+/* ---- Fullscreen (auto-rotate to landscape) ----
+   1) page goes native fullscreen, 2) tries to lock screen to landscape,
+   3) if the browser/WebView refuses the lock, the player is rotated 90deg with CSS. */
+const isRot = () => host.classList.contains("pg-rot");
+// screen point -> player's own coordinate space (handles the CSS-rotated mode)
+const pt = e => isRot() ? { x: e.clientY, y: -e.clientX } : { x: e.clientX, y: e.clientY };
+
+function applyFsLayout() {
+    if (!fsOn) return;
+    const W = window.innerWidth, H = window.innerHeight;
+    const landscapeVideo = !video.videoWidth || video.videoWidth >= video.videoHeight;
+    const rotate = lockFailed && landscapeVideo && H > W;      // phone is still portrait
+    host.classList.toggle("pg-rot", rotate);
+    const st = host.style;
+    st.position = "fixed"; st.top = "0"; st.left = "0"; st.margin = "0"; st.maxWidth = "none";
+    if (rotate) {
+        st.width = H + "px"; st.height = W + "px";
+        st.transformOrigin = "0 0";
+        st.transform = `translateX(${W}px) rotate(90deg)`;
+    } else {
+        st.width = W + "px"; st.height = H + "px";
+        st.transform = "none";
     }
 }
+
+async function enterFs() {
+    const de = document.documentElement;
+    const req = de.requestFullscreen || de.webkitRequestFullscreen;
+    if (!req && video.webkitEnterFullscreen) { video.webkitEnterFullscreen(); return; }   // iPhone Safari
+
+    fsOn = true;
+    savedCss = host.style.cssText;
+    host.classList.add("pg-full");
+    de.style.overflow = "hidden";
+    renderFsIcon();
+
+    nativeFs = false;
+    if (req) {
+        try { await req.call(de); nativeFs = true; } catch { }
+    }
+    let locked = false;
+    try {
+        await screen.orientation.lock(video.videoHeight > video.videoWidth ? "portrait" : "landscape");
+        locked = true;
+    } catch { }
+    lockFailed = !locked;
+    applyFsLayout();
+    setTimeout(applyFsLayout, 300);
+}
+
+function exitFs() {
+    if (!fsOn) return;
+    fsOn = false;
+    host.classList.remove("pg-full", "pg-rot");
+    host.style.cssText = savedCss;
+    document.documentElement.style.overflow = "";
+    try { screen.orientation.unlock(); } catch { }
+    if (document.fullscreenElement || document.webkitFullscreenElement) {
+        try { (document.exitFullscreen || document.webkitExitFullscreen).call(document); } catch { }
+    }
+    nativeFs = false;
+    renderFsIcon();
+}
+
+function toggleFs() { fsOn ? exitFs() : enterFs(); }
 
 /* ---- Button actions ---- */
 function togglePlay() {
@@ -843,10 +899,13 @@ let g = null;
 layer.addEventListener("pointerdown", e => {
     if (e.pointerType === "mouse" && e.button !== 0) return;
     const r = layer.getBoundingClientRect();
+    const rot = isRot(), p = pt(e);
+    const w = rot ? r.height : r.width, h = rot ? r.width : r.height;
+    const lx = rot ? e.clientY - r.top : e.clientX - r.left;
     g = {
-        id: e.pointerId, x: e.clientX, y: e.clientY, t: Date.now(),
-        w: r.width, h: r.height,
-        zone: (e.clientX - r.left) < r.width / 2 ? "left" : "right",
+        id: e.pointerId, x: p.x, y: p.y, t: Date.now(),
+        w, h,
+        zone: lx < w / 2 ? "left" : "right",
         mode: null, vol: video.muted ? 0 : video.volume, br: brightness,
         time: video.currentTime, target: video.currentTime
     };
@@ -855,7 +914,7 @@ layer.addEventListener("pointerdown", e => {
 
 layer.addEventListener("pointermove", e => {
     if (!g || e.pointerId !== g.id) return;
-    const dx = e.clientX - g.x, dy = e.clientY - g.y;
+    const p = pt(e), dx = p.x - g.x, dy = p.y - g.y;
 
     if (!g.mode) {
         if (Math.max(Math.abs(dx), Math.abs(dy)) < 12) return;
@@ -905,6 +964,7 @@ document.addEventListener("keydown", e => {
         case " ": case "k": e.preventDefault(); togglePlay(); break;
         case "m": video.muted = !video.muted; showHud(volIcon(video.muted ? 0 : video.volume), video.muted ? "Muted" : "Unmuted"); break;
         case "f": toggleFs(); break;
+        case "Escape": exitFs(); break;
         default: return;
     }
     if (!iframeEl) showUI();
