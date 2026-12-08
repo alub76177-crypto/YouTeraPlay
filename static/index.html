@@ -10,16 +10,78 @@
     <link rel="stylesheet" href="/static/style.css">
 
     <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+
+    <style>
+        .header-left {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            position: relative;
+        }
+        .more-btn {
+            background: rgba(255, 255, 255, 0.06);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            border-radius: 8px;
+            width: 36px;
+            height: 36px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            padding: 0;
+        }
+        .more-btn:hover {
+            background: rgba(255, 255, 255, 0.14);
+        }
+        .nav-dropdown {
+            position: absolute;
+            top: 46px;
+            left: 0;
+            background: #121225;
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            border-radius: 10px;
+            min-width: 170px;
+            padding: 6px;
+            display: none;
+            flex-direction: column;
+            gap: 4px;
+            z-index: 999;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5);
+        }
+        .nav-dropdown.open {
+            display: flex;
+        }
+        .nav-dropdown a {
+            color: #f1f5f9;
+            text-decoration: none;
+            padding: 9px 12px;
+            border-radius: 7px;
+            font-size: 0.9rem;
+            font-weight: 500;
+        }
+        .nav-dropdown a:hover {
+            background: rgba(255, 255, 255, 0.08);
+        }
+    </style>
 </head>
 <body>
 
 <header class="header">
-    <a href="/" class="logo">
-        <span class="logo-icon">▶</span>
-        YouTera<span>Play</span>
-    </a>
+    <div class="header-left">
+        <a href="/" class="logo">
+            <span class="logo-icon">▶</span>
+            YouTera<span>Play</span>
+        </a>
 
-    <div class="header-label">M3U8 PLAYER</div>
+        <button type="button" class="more-btn" id="moreMenuBtn" aria-label="Menu">
+            <img src="/static/more.svg" alt="Menu" width="20" height="20">
+        </button>
+
+        <nav class="nav-dropdown" id="navDropdown">
+            <a href="/">Home Player</a>
+            <a href="/public">Public Videos</a>
+        </nav>
+    </div>
 </header>
 
 <main class="container">
@@ -96,6 +158,18 @@
     </footer>
 
 </main>
+
+<script>
+    const moreBtn = document.getElementById("moreMenuBtn");
+    const navDropdown = document.getElementById("navDropdown");
+    moreBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        navDropdown.classList.toggle("open");
+    });
+    document.addEventListener("click", () => {
+        navDropdown.classList.remove("open");
+    });
+</script>
 
 <script src="/static/player.js"></script>
 
