@@ -1,0 +1,280 @@
+const express = require("express");
+const { pool } = require("../db/pool");
+const { cookieHeader, PLAYLIST_TTL } = require("../config/env");
+const {
+  logLine,
+  surlOf,
+  validShareUrl,
+  normalizeToken,
+  extractThumbnail,
+  baseUrlOf,
+  signWorkerUrl
+} = require("../utils/helpers");
+const { resolveShare, resolveDlink } = require("../services/terabox");
+const { fetchAllPlaylists } = require("../services/streamResolver");
+
+const router = express.Router();
+
+async function handleCreate(req, res) {
+  const p = req.method === "POST" ? req.body || {} : req.query || {};
+  const url = (p.url || "").trim();
+  const pwd = (p.pwd || "").trim();
+  const nameFilter = (p.file || "").trim() || null;
+  const fsId = (p.fs_id || "").trim() || null;
+  const qPref = (p.q || "").trim() || null;
+
+  if (!url || !validShareUrl(url)) {
+    return res.status(400).json({ ok: false, error: "Invalid TeraBox share URL" });
+  }
+  const surl = surlOf(url);
+  if (!surl) {
+    return res.status(400).json({ ok: false, error: "Invalid share URL" });
+  }
+  if (qPref && !["1080", "720", "480", "360"].includes(qPref)) {
+    return res.status(400).json({ ok: false, error: "Supported quality: 1080, 720, 480, 360" });
+  }
+
+  const base = baseUrlOf(req);
+
+  try {
+    // 1. Check active (<12h) cache in `videos` table
+    const existingRes = await pool.query(
+      `
+      SELECT v.*, t.title, t.size_mb, t.duration_s, t.thumbnail_url,
+             EXTRACT(EPOCH FROM (v.expires_at - NOW()))::INT AS rem_seconds
+      FROM videos v
+      LEFT JOIN thumbnails t ON v.surl = t.surl
+      WHERE v.surl = $1 AND v.expires_at > NOW()
+      `,
+      [surl]
+    );
+
+    if (existingRes.rows.length > 0) {
+      const existing = existingRes.rows[0];
+      await pool.query("UPDATE thumbnails SET views = views + 1 WHERE surl = $1", [surl]);
+
+      const rem = Math.max(0, existing.rem_seconds || 0);
+      const expTs = Math.floor(Date.now() / 1000) + rem;
+      const playUrl =
+        (qPref && existing[`url_${qPref}`]) || `${base}/fast_stream?token=${existing.token}.m3u8`;
+      const downloadUrl = existing.dlink ? signWorkerUrl(existing.dlink, expTs) : "";
+
+      logLine(`PG HIT (reused 12h URL): surl=${surl} | rem=${rem}s`);
+
+      return res.json({
+        ok: true,
+        reused: true,
+        surl,
+        play_url: playUrl,
+        token: `${existing.token}.m3u8`,
+        file: existing.title || surl,
+        size_mb: Number(existing.size_mb || 0),
+        quality: qPref && existing[`url_${qPref}`] ? `M3U8_AUTO_${qPref}` : existing.default_quality,
+        qualities: {
+          "1080": existing.url_1080,
+          "720": existing.url_720,
+          "480": existing.url_480,
+          "360": existing.url_360
+        },
+        dlink: existing.dlink || "",
+        download_url: downloadUrl,
+        duration_s: existing.duration_s || 0,
+        thumbnail_url: existing.thumbnail_url || "",
+        expires_in_seconds: rem,
+        resolve_seconds: 0.0
+      });
+    }
+
+    // 2. Resolve fresh from TeraBox (All qualities + dlink)
+    const cookie = cookieHeader();
+    if (!cookie) {
+      return res.status(400).json({ ok: false, error: "TERABOX_COOKIE missing" });
+    }
+
+    const t0 = Date.now();
+    const expTs = Math.floor(t0 / 1000) + PLAYLIST_TTL;
+
+    const { data, err } = await resolveShare(url, cookie, nameFilter, fsId, pwd);
+    if (!data) return res.status(400).json({ ok: false, error: err });
+
+    const doms = [
+      ...new Set([data.domain, "dm.terabox.app", "dm.1024tera.com"].filter(Boolean))
+    ].sort((a, b) => (a.startsWith("dm.") ? 0 : 1) - (b.startsWith("dm.") ? 0 : 1));
+
+    const [pl, rawDlink] = await Promise.all([
+      fetchAllPlaylists(data, surl, cookie, expTs, qPref, doms),
+      resolveDlink(data, surl, cookie)
+    ]);
+
+    if (!pl.ok) return res.status(400).json({ ok: false, error: pl.err });
+
+    const playUrl = `${base}/fast_stream?token=${pl.defaultToken}.m3u8`;
+    const fileName = String(data.picked.server_filename || "video");
+    const sizeMb = Math.round((Number(data.picked.size || 0) / 1048576) * 100) / 100;
+    const rawThumb = extractThumbnail(data.picked);
+
+    const qUrls = { "1080": "", "720": "", "480": "", "360": "" };
+    const playlistsMap = {};
+
+    for (const qNum of ["1080", "720", "480", "360"]) {
+      if (pl.validMap[qNum]) {
+        const item = pl.validMap[qNum];
+        qUrls[qNum] = `${base}/fast_stream?token=${item.token}.m3u8`;
+        playlistsMap[item.token] = item.text;
+      }
+    }
+
+    const downloadUrl = rawDlink ? signWorkerUrl(rawDlink, expTs) : "";
+
+    // Save to `thumbnails` table
+    await pool.query(
+      `
+      INSERT INTO thumbnails (surl, share_url, title, thumbnail_url, size_mb, duration_s, views)
+      VALUES ($1, $2, $3, $4, $5, $6, 1)
+      ON CONFLICT (surl) DO UPDATE SET
+        views = thumbnails.views + 1,
+        thumbnail_url = CASE
+          WHEN EXCLUDED.thumbnail_url <> '' THEN EXCLUDED.thumbnail_url
+          ELSE thumbnails.thumbnail_url
+        END
+      `,
+      [surl, url, fileName, rawThumb, sizeMb, pl.duration]
+    );
+
+    // Save to `videos` table (all qualities + dlink + 12h expiry)
+    await pool.query(
+      `
+      INSERT INTO videos (
+        surl, token, url_1080, url_720, url_480, url_360, dlink,
+        default_quality, playlist_text, playlists_map, created_at, expires_at
+      )
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, NOW(), NOW() + ($11 || ' seconds')::INTERVAL)
+      ON CONFLICT (surl) DO UPDATE SET
+        token = EXCLUDED.token,
+        url_1080 = EXCLUDED.url_1080,
+        url_720 = EXCLUDED.url_720,
+        url_480 = EXCLUDED.url_480,
+        url_360 = EXCLUDED.url_360,
+        dlink = EXCLUDED.dlink,
+        default_quality = EXCLUDED.default_quality,
+        playlist_text = EXCLUDED.playlist_text,
+        playlists_map = EXCLUDED.playlists_map,
+        created_at = NOW(),
+        expires_at = EXCLUDED.expires_at
+      `,
+      [
+        surl,
+        pl.defaultToken,
+        qUrls["1080"],
+        qUrls["720"],
+        qUrls["480"],
+        qUrls["360"],
+        rawDlink || "",
+        pl.defaultQuality,
+        pl.defaultText,
+        JSON.stringify(playlistsMap),
+        String(PLAYLIST_TTL)
+      ]
+    );
+
+    const elapsed = Math.round(((Date.now() - t0) / 1000) * 10) / 10;
+    const foundQs = Object.keys(pl.validMap).join(",");
+    logLine(
+      `CREATE NEW: surl=${surl} qualities=[${foundQs}] dlink=${Boolean(rawDlink)} time=${elapsed}s`
+    );
+
+    res.json({
+      ok: true,
+      reused: false,
+      surl,
+      play_url: playUrl,
+      token: `${pl.defaultToken}.m3u8`,
+      file: fileName,
+      size_mb: sizeMb,
+      quality: pl.defaultQuality,
+      qualities: qUrls,
+      dlink: rawDlink || "",
+      download_url: downloadUrl,
+      segments: pl.segments,
+      duration_s: pl.duration,
+      thumbnail_url: rawThumb,
+      expires_in_seconds: PLAYLIST_TTL,
+      resolve_seconds: elapsed
+    });
+  } catch (e) {
+    logLine(`CREATE error: ${e.message}`);
+    res.status(500).json({ ok: false, error: "Unable to resolve this link" });
+  }
+}
+
+router.get("/create", handleCreate);
+router.post("/create", handleCreate);
+
+// Direct Download endpoint (/download?surl=...)
+router.get("/download", async (req, res) => {
+  const surl = (req.query.surl || "").trim();
+  if (!surl) return res.status(400).json({ ok: false, error: "Missing surl" });
+
+  try {
+    const { rows } = await pool.query(
+      `SELECT dlink, EXTRACT(EPOCH FROM (expires_at - NOW()))::INT AS rem
+       FROM videos WHERE surl = $1 AND expires_at > NOW()`,
+      [surl]
+    );
+    if (!rows.length || !rows[0].dlink) {
+      return res.status(404).json({ ok: false, error: "Active download link not found. Resolve video first." });
+    }
+    const expTs = Math.floor(Date.now() / 1000) + Math.max(60, rows[0].rem || 3600);
+    return res.json({
+      ok: true,
+      surl,
+      dlink: rows[0].dlink,
+      download_url: signWorkerUrl(rows[0].dlink, expTs)
+    });
+  } catch (e) {
+    return res.status(500).json({ ok: false, error: e.message });
+  }
+});
+
+// Serve M3U8 Playlist for ANY quality token (/fast_stream)
+router.all("/fast_stream", async (req, res) => {
+  if (req.method !== "GET" && req.method !== "HEAD") {
+    return res.status(405).end();
+  }
+  const rawToken = normalizeToken(req.query.token);
+  if (!rawToken) {
+    return res.status(403).json({ ok: false, error: "Missing token" });
+  }
+
+  try {
+    const { rows } = await pool.query(
+      `SELECT token, playlist_text, playlists_map
+       FROM videos
+       WHERE expires_at > NOW() AND (token = $1 OR playlists_map ? $1)`,
+      [rawToken]
+    );
+
+    if (!rows.length) {
+      return res.status(403).json({
+        ok: false,
+        error: "Invalid or expired token (12h limit). Create a new link."
+      });
+    }
+
+    const row = rows[0];
+    const text =
+      (row.playlists_map && row.playlists_map[rawToken]) || row.playlist_text;
+
+    res.set("Content-Type", "application/vnd.apple.mpegurl");
+    res.set("Content-Length", String(Buffer.byteLength(text, "utf8")));
+    if (req.method === "HEAD") return res.status(200).end();
+
+    logLine(`fast_stream served: ${Math.floor(text.length / 1024)} KB (PG 12h cache)`);
+    return res.send(text);
+  } catch (e) {
+    logLine(`fast_stream error: ${e.message}`);
+    return res.status(500).json({ ok: false, error: "Server error" });
+  }
+});
+
+module.exports = router;
