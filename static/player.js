@@ -14,6 +14,7 @@ const CONFIG = {
     swipeSeekSpan: 90,                  // full-width swipe = 90 sec
     brightnessMin: 0.2,
     brightnessMax: 1.8,
+    volumeMax: 2,                       // 2 = up to 200% (boost above 100% uses Web Audio)
     controlsHide: 4000,                 // controls auto-hide after 4 sec of no activity
     speeds: [0.5, 0.75, 1, 1.25, 1.5, 2],
     hlsCdn: "https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js",
@@ -38,6 +39,7 @@ video.preload = "auto";
 video.controls = false;                              // native controls OFF, custom SVG controls ON
 
 let hls = null;
+let vLevel = 1;   // current volume level 0..CONFIG.volumeMax (declared early: the UI renders before the volume section)
 let dash = null;
 let iframeEl = null;
 let session = 0;                                     // cancels stale async work
@@ -669,7 +671,7 @@ function renderPlayIcon() {
 function volIcon(level) {
     return level === 0 ? ICONS.mute : level < 0.5 ? ICONS.volumeDown : ICONS.volumeUp;
 }
-function renderVolIcon() { uiVol.innerHTML = volIcon(video.muted ? 0 : video.volume); }
+function renderVolIcon() { uiVol.innerHTML = volIcon(video.muted ? 0 : vLevel); }
 let fsOn = false, nativeFs = false, lockFailed = false, savedCss = "";
 function renderFsIcon() { uiFs.innerHTML = fsOn ? ICONS.exitFullscreen : ICONS.fullscreen; }
 
@@ -796,10 +798,9 @@ ui.addEventListener("click", e => {
         case "back": seekTo(video.currentTime - CONFIG.skipStep); showHud(ICONS.rewind, `-${CONFIG.skipStep}s`); break;
         case "fwd": seekTo(video.currentTime + CONFIG.skipStep); showHud(ICONS.forward, `+${CONFIG.skipStep}s`); break;
         case "vol":
-            video.muted = !video.muted;
-            if (!video.muted && video.volume === 0) video.volume = 0.5;
-            showHud(volIcon(video.muted ? 0 : video.volume), video.muted ? "Muted" : Math.round(video.volume * 100) + "%",
-                video.muted ? 0 : video.volume);
+            if (video.muted) { applyVolume(vLevel > 0 ? vLevel : 0.5); }
+            else video.muted = true;
+            showVolHud(video.muted ? 0 : vLevel, video.muted ? "Muted" : null);
             break;
         case "fs": toggleFs(); break;
         case "speed": {
@@ -816,9 +817,9 @@ ui.addEventListener("click", e => {
 
 /* ---- HUD ---- */
 let hudTimer = null;
-function showHud(icon, text, ratio) {
+function showHud(icon, text, ratio, color) {
     hud.innerHTML = `<div class="pg-row">${icon}<span>${text}</span></div>` +
-        (ratio === undefined ? "" : `<div class="pg-bar"><i style="width:${clamp(ratio, 0, 1) * 100}%"></i></div>`);
+        (ratio === undefined ? "" : `<div class="pg-bar"><i style="width:${clamp(ratio, 0, 1) * 100}%${color ? ";background:" + color : ""}"></i></div>`);
     hud.classList.add("show");
     clearTimeout(hudTimer);
     hudTimer = setTimeout(() => hud.classList.remove("show"), 700);
@@ -829,16 +830,62 @@ function hideHud() { clearTimeout(hudTimer); hudTimer = setTimeout(() => hud.cla
 let brightness = clamp(store.get("pg_brightness", 1), CONFIG.brightnessMin, CONFIG.brightnessMax);
 function applyBrightness() { video.style.filter = `brightness(${brightness})`; }
 applyBrightness();
-video.volume = clamp(store.get("pg_volume", 1), 0, 1);
+/* Volume: 0-100% = normal element volume, 100-200% = Web Audio gain (+ soft limiter).
+   Boost is only enabled for MSE/blob and same-origin sources; routing a cross-origin
+   <video src> through Web Audio would silence it, so those stay capped at 100%. */
+vLevel = clamp(store.get("pg_volume", 1), 0, 1);   // boost above 100% is not persisted across reloads
+video.volume = vLevel;
+let audioCtx = null, gainNode = null, boostBroken = false;
 
+function boostPossible() {
+    const src = video.currentSrc || "";
+    return !boostBroken && (src.startsWith("blob:") || src.startsWith(location.origin));
+}
+function ensureGain() {
+    if (gainNode) return true;
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return false;
+    try {
+        audioCtx = new AC();
+        const src = audioCtx.createMediaElementSource(video);
+        gainNode = audioCtx.createGain();
+        const limiter = audioCtx.createDynamicsCompressor();
+        limiter.threshold.value = -6;
+        limiter.knee.value = 12;
+        limiter.ratio.value = 12;
+        limiter.attack.value = 0.003;
+        limiter.release.value = 0.25;
+        src.connect(gainNode);
+        gainNode.connect(limiter);
+        limiter.connect(audioCtx.destination);
+        return true;
+    } catch {
+        boostBroken = true; gainNode = null; audioCtx = null;
+        return false;
+    }
+}
+const resumeAudio = () => { if (audioCtx && audioCtx.state === "suspended") audioCtx.resume().catch(() => { }); };
+
+const curLevel = () => (video.muted ? 0 : vLevel);
+
+function applyVolume(level) {
+    level = clamp(level, 0, CONFIG.volumeMax);
+    if (level > 1 && !(boostPossible() && ensureGain())) level = 1;
+    vLevel = level;
+    video.volume = Math.min(level, 1);
+    video.muted = level === 0;
+    if (gainNode) { gainNode.gain.value = level > 1 ? level : 1; resumeAudio(); }
+    store.set("pg_volume", Math.min(level, 1));
+}
+function showVolHud(level, label) {
+    const icon = level === 0 ? ICONS.mute : ICONS.volumeUp;
+    showHud(icon, label || Math.round(level * 100) + "%", level / CONFIG.volumeMax, level > 1 ? "#f59e0b" : undefined);
+}
 function setVolume(v) {
-    const old = video.muted ? 0 : video.volume;
-    v = clamp(v, 0, 1);
-    video.volume = v;
-    video.muted = v === 0;
-    store.set("pg_volume", v);
-    const icon = v === 0 ? ICONS.mute : v >= old ? ICONS.volumeUp : ICONS.volumeDown;
-    showHud(icon, Math.round(v * 100) + "%", v);
+    const old = curLevel();
+    applyVolume(v);
+    const icon = vLevel === 0 ? ICONS.mute : vLevel >= old ? ICONS.volumeUp : ICONS.volumeDown;
+    showHud(icon, Math.round(vLevel * 100) + "%", vLevel / CONFIG.volumeMax, vLevel > 1 ? "#f59e0b" : undefined);
 }
 function setBrightness(b) {
     const old = brightness;
@@ -906,9 +953,10 @@ layer.addEventListener("pointerdown", e => {
         id: e.pointerId, x: p.x, y: p.y, t: Date.now(),
         w, h,
         zone: lx < w / 2 ? "left" : "right",
-        mode: null, vol: video.muted ? 0 : video.volume, br: brightness,
+        mode: null, vol: curLevel(), br: brightness,
         time: video.currentTime, target: video.currentTime
     };
+    resumeAudio();
     try { layer.setPointerCapture(e.pointerId); } catch { }
 });
 
@@ -929,12 +977,13 @@ layer.addEventListener("pointermove", e => {
             `${diff >= 0 ? "+" : "-"}${Math.abs(Math.round(diff))}s  (${fmt(g.target)})`);
     } else {
         const change = -dy / (g.h * 0.8);                     // swipe up = increase
-        if (g.zone === "right") setVolume(g.vol + change);
+        if (g.zone === "right") setVolume(g.vol + change * CONFIG.volumeMax);
         else setBrightness(g.br + change * (CONFIG.brightnessMax - CONFIG.brightnessMin));
     }
 });
 
 function endGesture(e) {
+    resumeAudio();
     if (!g || e.pointerId !== g.id) return;
     const gesture = g;
     g = null;
@@ -950,7 +999,7 @@ layer.addEventListener("contextmenu", e => e.preventDefault());
 /* Mouse wheel = volume (desktop) */
 layer.addEventListener("wheel", e => {
     e.preventDefault();
-    setVolume((video.muted ? 0 : video.volume) + (e.deltaY < 0 ? 0.05 : -0.05));
+    setVolume(curLevel() + (e.deltaY < 0 ? 0.05 : -0.05));
 }, { passive: false });
 
 /* ---- Keyboard shortcuts ---- */
@@ -959,10 +1008,10 @@ document.addEventListener("keydown", e => {
     switch (e.key) {
         case "ArrowRight": seekTo(video.currentTime + 10); showHud(ICONS.forward, "+10s"); break;
         case "ArrowLeft": seekTo(video.currentTime - 10); showHud(ICONS.rewind, "-10s"); break;
-        case "ArrowUp": e.preventDefault(); setVolume((video.muted ? 0 : video.volume) + 0.05); break;
-        case "ArrowDown": e.preventDefault(); setVolume((video.muted ? 0 : video.volume) - 0.05); break;
+        case "ArrowUp": e.preventDefault(); setVolume(curLevel() + 0.05); break;
+        case "ArrowDown": e.preventDefault(); setVolume(curLevel() - 0.05); break;
         case " ": case "k": e.preventDefault(); togglePlay(); break;
-        case "m": video.muted = !video.muted; showHud(volIcon(video.muted ? 0 : video.volume), video.muted ? "Muted" : "Unmuted"); break;
+        case "m": if (video.muted) applyVolume(vLevel > 0 ? vLevel : 0.5); else video.muted = true; showHud(volIcon(curLevel()), video.muted ? "Muted" : "Unmuted"); break;
         case "f": toggleFs(); break;
         case "Escape": exitFs(); break;
         default: return;
