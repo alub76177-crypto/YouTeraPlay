@@ -5,6 +5,16 @@ const pool = new Pool({ connectionString: DATABASE_URL });
 
 async function initDb() {
   await pool.query(`
+    CREATE TABLE IF NOT EXISTS users (
+      id SERIAL PRIMARY KEY,
+      username TEXT NOT NULL,
+      email TEXT UNIQUE NOT NULL,
+      password_hash TEXT NOT NULL,
+      created_at TIMESTAMPTZ DEFAULT NOW()
+    );
+  `);
+
+  await pool.query(`
     CREATE TABLE IF NOT EXISTS thumbnails (
       id SERIAL PRIMARY KEY,
       surl TEXT UNIQUE NOT NULL,
@@ -36,10 +46,10 @@ async function initDb() {
     );
   `);
 
-  // Safe schema migrations for existing tables
   await pool.query(`ALTER TABLE videos ADD COLUMN IF NOT EXISTS dlink TEXT DEFAULT '';`);
   await pool.query(`ALTER TABLE videos ADD COLUMN IF NOT EXISTS playlists_map JSONB DEFAULT '{}'::jsonb;`);
 
+  await pool.query(`CREATE INDEX IF NOT EXISTS idx_users_email ON users (email);`);
   await pool.query(`CREATE INDEX IF NOT EXISTS idx_videos_surl_exp ON videos (surl, expires_at);`);
   await pool.query(`CREATE INDEX IF NOT EXISTS idx_videos_token ON videos (token);`);
 }
