@@ -2,13 +2,15 @@
 
 """
 YouTeraPlay - TeraBox HLS Player via Cloudflare Edge Worker
-Zero server video bandwidth: segments stream via Cloudflare Worker.
+Zero server video bandwidth: segments stream via Cloudflare Worker with 12h expiry.
 """
 
 import json
 import os
 import re
 import time
+import hmac
+import hashlib
 import secrets
 import mimetypes
 import threading
@@ -57,7 +59,9 @@ CF_WORKER_PROXY = os.environ.get(
     "https://youteraplay.alub76177.workers.dev/?url="
 ).strip()
 
-PLAYLIST_TTL = int(os.environ.get("PLAYLIST_TTL", "2700"))
+# 12 hours = 43200 seconds
+PLAYLIST_TTL = int(os.environ.get("PLAYLIST_TTL", "43200"))
+SIGN_SECRET = os.environ.get("SIGN_SECRET", "youteraplay_secret_key_2026")
 
 CONNECT_TIMEOUT = 8
 API_TIMEOUT = 12
@@ -410,7 +414,7 @@ def resolve(sess, share_url, cookie, name_filter=None, fs_id=None, pwd=None):
 
 
 # ============================================================
-# STREAMING URL & WORKER REWRITER
+# STREAMING URL & SIGNED WORKER REWRITER (12H EXPIRY)
 # ============================================================
 
 def streaming_url(domain, quality, shareid, uk, sign, ts, fs_id):
@@ -435,10 +439,16 @@ def streaming_url(domain, quality, shareid, uk, sign, ts, fs_id):
     return u
 
 
-def rewrite_m3u8_via_worker(text, effective_m3u8_url):
+def sign_worker_url(raw_url, exp_ts):
+    msg = f"{raw_url}|{exp_ts}".encode()
+    sig = hmac.new(SIGN_SECRET.encode(), msg, hashlib.sha256).hexdigest()
+    return f"{CF_WORKER_PROXY}{enc(raw_url)}&exp={exp_ts}&sig={sig}"
+
+
+def rewrite_m3u8_via_worker(text, effective_m3u8_url, exp_ts):
     """
     Rewrites .ts segment URLs inside M3U8 to route through the Cloudflare Worker
-    so TeraBox gets Cookie + Referer and browser gets CORS headers, with 0 server bandwidth.
+    with a 12-hour HMAC signature (exp + sig).
     """
     out = []
     for line in text.splitlines():
@@ -451,13 +461,13 @@ def rewrite_m3u8_via_worker(text, effective_m3u8_url):
                 start = s.index('URI="') + 5
                 end = s.index('"', start)
                 abs_uri = urljoin(effective_m3u8_url, s[start:end])
-                proxied = f"{CF_WORKER_PROXY}{enc(abs_uri)}" if CF_WORKER_PROXY else abs_uri
+                proxied = sign_worker_url(abs_uri, exp_ts) if CF_WORKER_PROXY else abs_uri
                 out.append(s[:start] + proxied + s[end:])
             else:
                 out.append(line)
         else:
             abs_url = urljoin(effective_m3u8_url, s)
-            out.append(f"{CF_WORKER_PROXY}{enc(abs_url)}" if CF_WORKER_PROXY else abs_url)
+            out.append(sign_worker_url(abs_url, exp_ts) if CF_WORKER_PROXY else abs_url)
     return "\n".join(out)
 
 
@@ -486,7 +496,7 @@ def playlist_meta(text):
     return len(segs), round(dur)
 
 
-def fetch_playlist(sess, r, surl, cookie, q_pref=None, domains=None):
+def fetch_playlist(sess, r, surl, cookie, exp_ts, q_pref=None, domains=None):
     # Priority: 480 first, fallback to 360
     order = ["M3U8_AUTO_480", "M3U8_AUTO_360"]
 
@@ -506,9 +516,9 @@ def fetch_playlist(sess, r, surl, cookie, q_pref=None, domains=None):
             )
             body, final_url = get_text_with_final_url(sess, url, cookie, referer)
             if body and is_full_playlist(body):
-                worker_body = rewrite_m3u8_via_worker(body, final_url or url)
+                worker_body = rewrite_m3u8_via_worker(body, final_url or url, exp_ts)
                 n, d = playlist_meta(worker_body)
-                log_line(f"HLS {quality} @{dom}: {n} segments, {d}s (CF Worker)")
+                log_line(f"HLS {quality} @{dom}: {n} segments, {d}s (CF Worker 12h)")
                 return quality, worker_body
 
             log_line(f"HLS {quality} @{dom}: playlist unavailable")
@@ -522,13 +532,14 @@ def fetch_playlist(sess, r, surl, cookie, q_pref=None, domains=None):
 
 
 # ============================================================
-# OPAQUE PLAYLIST TOKENS
+# OPAQUE PLAYLIST TOKENS (12H EXPIRY)
 # ============================================================
 
-def make_token(payload):
+def make_token(payload, created_ts=None):
     token = secrets.token_urlsafe(32)
+    ts = created_ts or time.time()
     with cache_lock:
-        token_store[token] = (time.time(), payload)
+        token_store[token] = (ts, payload)
     return token
 
 
@@ -550,7 +561,7 @@ def verify_token(token):
             token_store.pop(token, None)
             playlist_cache.pop(token, None)
             return None
-        return payload
+        return item
 
 
 # ============================================================
@@ -638,7 +649,7 @@ class Handler(BaseHTTPRequestHandler):
     # PLAYLIST BUILDER
     # --------------------------------------------------------
 
-    def build_playlist(self, url, pwd, name_filter, fs_id, q_pref):
+    def build_playlist(self, url, pwd, name_filter, fs_id, q_pref, exp_ts):
         cookie = cookie_header()
         if not cookie:
             raise ValueError("TERABOX_COOKIE set nahi hai. Server environment check karo.")
@@ -656,14 +667,14 @@ class Handler(BaseHTTPRequestHandler):
 
         doms.sort(key=lambda d: (0 if d.startswith("dm.") else 1))
 
-        quality, text = fetch_playlist(sess, r, surl, cookie, q_pref, doms)
+        quality, text = fetch_playlist(sess, r, surl, cookie, exp_ts, q_pref, doms)
 
         if not quality:
             log_line("Playlist failed. Retrying after 25 seconds.")
             time.sleep(25)
             r2, err2 = resolve(sess, url, cookie, name_filter, fs_id, pwd)
             if r2:
-                quality, text = fetch_playlist(sess, r2, surl, cookie, q_pref, doms)
+                quality, text = fetch_playlist(sess, r2, surl, cookie, exp_ts, q_pref, doms)
 
         if not quality:
             raise ValueError(text)
@@ -698,7 +709,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json({
                 "ok": True,
                 "cookie_set": bool(cookie_header()),
-                "cached_playlists": cached
+                "cached_playlists": cached,
+                "expiry_seconds": PLAYLIST_TTL
             })
         if path == "/files":
             return self.route_files(q)
@@ -739,14 +751,15 @@ class Handler(BaseHTTPRequestHandler):
 
         q = self.qparams()
         raw_token = normalize_token(q.get("token", ""))
-        payload = verify_token(raw_token)
-        if not payload:
+        item = verify_token(raw_token)
+        if not item:
             self.send_response(403)
             self.send_header("Content-Length", "0")
             self.end_headers()
             return
 
-        text = self.get_playlist_text(raw_token, payload)
+        created_ts, payload = item
+        text = self.get_playlist_text(raw_token, created_ts, payload)
         if text is None:
             self.send_response(502)
             self.send_header("Content-Length", "0")
@@ -821,8 +834,11 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json({"ok": False, "error": "Supported quality: 480 or 360"}, 400)
 
         t0 = time.time()
+        created_ts = int(t0)
+        exp_ts = created_ts + PLAYLIST_TTL
+
         try:
-            quality, text, meta = self.build_playlist(url, pwd, name_filter, fs_id, q_pref)
+            quality, text, meta = self.build_playlist(url, pwd, name_filter, fs_id, q_pref, exp_ts)
         except ValueError as e:
             return self.send_json({"ok": False, "error": str(e)}, 400)
         except Exception as e:
@@ -837,10 +853,10 @@ class Handler(BaseHTTPRequestHandler):
             "i": fs_id or "",
             "q": q_pref or ""
         }
-        token = make_token(payload)
+        token = make_token(payload, created_ts)
 
         with cache_lock:
-            playlist_cache[token] = (time.time(), text)
+            playlist_cache[token] = (created_ts, text)
 
         base = base_url_of(self)
         play_url = f"{base}/fast_stream?token={token}.m3u8"
@@ -848,7 +864,7 @@ class Handler(BaseHTTPRequestHandler):
 
         log_line(
             f"CREATE OK: {meta['file'][:50]} "
-            f"quality={quality} segments={n} duration={dur}s time={elapsed}s"
+            f"quality={quality} segments={n} duration={dur}s exp=12h time={elapsed}s"
         )
 
         return self.send_json({
@@ -860,6 +876,8 @@ class Handler(BaseHTTPRequestHandler):
             "quality": quality,
             "segments": n,
             "duration_s": dur,
+            "expires_in_seconds": PLAYLIST_TTL,
+            "expires_at": exp_ts,
             "resolve_seconds": elapsed
         })
 
@@ -867,26 +885,28 @@ class Handler(BaseHTTPRequestHandler):
     # GET CACHED OR REFRESHED PLAYLIST
     # --------------------------------------------------------
 
-    def get_playlist_text(self, token, payload):
+    def get_playlist_text(self, token, created_ts, payload):
         with cache_lock:
             hit = playlist_cache.get(token)
             if hit and time.time() - hit[0] < PLAYLIST_TTL:
                 return hit[1]
 
+        exp_ts = int(created_ts) + PLAYLIST_TTL
         try:
             quality, text, meta = self.build_playlist(
                 payload["u"],
                 payload.get("p", ""),
                 payload.get("f") or None,
                 payload.get("i") or None,
-                payload.get("q") or None
+                payload.get("q") or None,
+                exp_ts
             )
         except Exception as e:
             log_line(f"fast_stream resolve fail: {type(e).__name__}")
             return None
 
         with cache_lock:
-            playlist_cache[token] = (time.time(), text)
+            playlist_cache[token] = (created_ts, text)
         return text
 
     # --------------------------------------------------------
@@ -895,21 +915,22 @@ class Handler(BaseHTTPRequestHandler):
 
     def route_fast_stream(self, q):
         raw_token = normalize_token(q.get("token", ""))
-        payload = verify_token(raw_token)
-        if not payload:
+        item = verify_token(raw_token)
+        if not item:
             return self.send_json(
-                {"ok": False, "error": "Invalid or expired token. Create a new link."},
+                {"ok": False, "error": "Invalid or expired token (12h limit). Create a new link."},
                 403
             )
 
-        text = self.get_playlist_text(raw_token, payload)
+        created_ts, payload = item
+        text = self.get_playlist_text(raw_token, created_ts, payload)
         if text is None:
             return self.send_json(
                 {"ok": False, "error": "Playlist fetch failed. Create a fresh link."},
                 502
             )
 
-        log_line(f"fast_stream served: {len(text) // 1024} KB (CF Worker playlist)")
+        log_line(f"fast_stream served: {len(text) // 1024} KB (CF Worker 12h signed)")
         return self.send_text(text, "application/vnd.apple.mpegurl")
 
 
@@ -929,6 +950,7 @@ def cleanup_cache():
             for token in expired:
                 token_store.pop(token, None)
                 playlist_cache.pop(token, None)
+        if expired:
             log_line(f"Cache cleanup: {len(expired)} expired")
 
 
@@ -945,7 +967,7 @@ def main():
 
     srv = ThreadingHTTPServer((HOST, PORT), Handler)
     srv.daemon_threads = True
-    log_line(f"YouTeraPlay running on http://{HOST}:{PORT}")
+    log_line(f"YouTeraPlay running on http://{HOST}:{PORT} (12h link expiry enabled)")
 
     try:
         srv.serve_forever()
