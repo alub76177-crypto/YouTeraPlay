@@ -8,6 +8,20 @@
     <link rel="stylesheet" href="/static/style.css">
     <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
     <style>
+        /* Reset side spacing for edge-to-edge mobile YouTube layout */
+        html, body {
+            margin: 0 !important;
+            padding: 0 !important;
+            width: 100% !important;
+            overflow-x: hidden;
+            background: #090914;
+        }
+        .header {
+            padding: 12px 14px !important;
+            margin: 0 !important;
+            width: 100% !important;
+            box-sizing: border-box;
+        }
         .header-left { display: flex; align-items: center; gap: 12px; }
         .more-btn {
             background: rgba(255, 255, 255, 0.06);
@@ -90,6 +104,7 @@
             font-size: 0.96rem;
             font-weight: 500;
             border: 1px solid transparent;
+            cursor: pointer;
         }
         .drawer-item.active {
             background: linear-gradient(135deg, rgba(236, 72, 153, 0.18), rgba(139, 92, 246, 0.22));
@@ -107,28 +122,82 @@
         }
         .drawer-footer { display: none; }
 
-        /* YouTube Feed Layout */
+        /* Sticky YouTube Top Player (Does NOT scroll) */
+        .sticky-player-shell {
+            display: none;
+            position: sticky;
+            top: 0;
+            z-index: 500;
+            width: 100%;
+            background: #090914;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        .sticky-player-shell.show {
+            display: block;
+        }
+        .sticky-video-box {
+            width: 100%;
+            aspect-ratio: 16 / 9;
+            background: #000;
+            position: relative;
+        }
+        .sticky-video-box video {
+            width: 100%;
+            height: 100%;
+            display: block;
+            object-fit: contain;
+            background: #000;
+        }
+        .sticky-meta-bar {
+            padding: 10px 14px;
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 10px;
+            background: #0d0d1a;
+        }
+        .sticky-title {
+            font-size: 0.96rem;
+            font-weight: 600;
+            color: #f8fafc;
+            line-height: 1.35;
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
+            margin: 0;
+        }
+        .sticky-status {
+            font-size: 0.72rem;
+            font-weight: 700;
+            color: #34d399;
+            background: rgba(16, 185, 129, 0.14);
+            border: 1px solid rgba(16, 185, 129, 0.35);
+            padding: 3px 8px;
+            border-radius: 999px;
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+
+        /* Edge-to-Edge YouTube Feed Below */
         .yt-feed-wrap {
+            width: 100%;
             max-width: 1100px;
             margin: 0 auto;
-            padding-bottom: 32px;
+            padding: 0 0 32px 0;
         }
-        .active-player-box {
-            display: none;
-            margin: 14px 14px 20px;
-        }
-        .active-player-box.show { display: block; }
-
         .yt-feed {
             display: grid;
             grid-template-columns: 1fr;
             gap: 18px;
+            width: 100%;
         }
         @media (min-width: 680px) {
             .yt-feed {
                 grid-template-columns: repeat(2, 1fr);
                 padding: 16px;
                 gap: 20px;
+                box-sizing: border-box;
             }
         }
         @media (min-width: 1024px) {
@@ -138,13 +207,14 @@
         }
 
         .yt-card {
+            width: 100%;
             cursor: pointer;
             display: flex;
             flex-direction: column;
             user-select: none;
             -webkit-tap-highlight-color: rgba(236, 72, 153, 0.2);
         }
-        .yt-card:active { opacity: 0.8; }
+        .yt-card:active { opacity: 0.85; }
 
         .yt-thumb-box {
             position: relative;
@@ -182,7 +252,7 @@
             position: absolute;
             bottom: 8px;
             right: 8px;
-            background: rgba(0, 0, 0, 0.84);
+            background: rgba(0, 0, 0, 0.85);
             color: #ffffff;
             font-size: 0.76rem;
             font-weight: 600;
@@ -193,7 +263,7 @@
         }
 
         .yt-title {
-            padding: 10px 14px 4px;
+            padding: 10px 14px 2px;
             font-size: 0.98rem;
             font-weight: 500;
             color: #f1f5f9;
@@ -206,7 +276,7 @@
             pointer-events: none;
         }
         @media (min-width: 680px) {
-            .yt-title { padding: 10px 2px 4px; }
+            .yt-title { padding: 10px 2px 2px; }
         }
 
         .yt-empty {
@@ -219,7 +289,7 @@
 </head>
 <body>
 
-<header class="header">
+<header class="header" id="topHeader">
     <div class="header-left">
         <button type="button" class="more-btn" id="moreMenuBtn" aria-label="Open Menu">
             <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#f8fafc" stroke-width="2.2" stroke-linecap="round">
@@ -254,21 +324,21 @@
         </div>
 
         <nav class="drawer-nav">
-            <a href="/" class="drawer-item">
+            <div class="drawer-item" onclick="window.location.href='/'">
                 <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                     <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
                     <polyline points="9 22 9 12 15 12 15 22" />
                 </svg>
                 <span>Home</span>
-            </a>
+            </div>
 
-            <a href="/trending" class="drawer-item active">
+            <div class="drawer-item active" onclick="window.location.href='/trending'">
                 <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                     <circle cx="12" cy="12" r="10" />
                     <polygon points="10 8 16 12 10 16 10 8" />
                 </svg>
                 <span>Trending Videos</span>
-            </a>
+            </div>
 
             <div class="drawer-item">
                 <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -290,20 +360,22 @@
     <div class="drawer-footer" id="drawerFooter"></div>
 </aside>
 
-<main class="yt-feed-wrap">
-    <section class="player-section active-player-box" id="playerBox">
-        <div class="player-heading">
-            <h2 id="nowPlayingTitle">Loading video...</h2>
-            <span class="live-badge" id="playerStatus">● LOADING</span>
-        </div>
-        <div class="video-container">
-            <video id="videoPlayer" controls playsinline preload="metadata"></video>
-        </div>
-    </section>
+<!-- Sticky Top Video Player (Fixed at top when playing, does not scroll) -->
+<section class="sticky-player-shell" id="playerBox">
+    <div class="sticky-video-box">
+        <video id="videoPlayer" controls playsinline preload="metadata"></video>
+    </div>
+    <div class="sticky-meta-bar">
+        <h2 class="sticky-title" id="nowPlayingTitle">Loading video...</h2>
+        <span class="sticky-status" id="playerStatus">● READY</span>
+    </div>
+</section>
 
+<!-- Scrollable Recommended Videos Feed -->
+<main class="yt-feed-wrap">
     <div class="yt-feed" id="trendingGrid"></div>
     <div class="yt-empty" id="emptyState" style="display:none;">
-        Abhi koi video nahi hai. Home page se koi TeraBox video play karein!
+        Abhi koi aur video nahi hai.
     </div>
 </main>
 
@@ -325,6 +397,8 @@
     backdrop.addEventListener("click", closeDrawer);
 
     let hls = null;
+    let allVideos = [];
+    let currentPlayingSurl = null;
 
     function fmtDuration(s) {
         if (!s || s <= 0) return "";
@@ -343,68 +417,14 @@
         }
     }
 
-    function attachHls(streamUrl, title, badgeText) {
-        const box = document.getElementById("playerBox");
-        const video = document.getElementById("videoPlayer");
-        const finalUrl = normalizeStreamUrl(streamUrl);
-
-        document.getElementById("nowPlayingTitle").textContent = title;
-        document.getElementById("playerStatus").textContent = badgeText;
-        box.classList.add("show");
-        box.scrollIntoView({ behavior: "smooth" });
-
-        if (hls) { hls.destroy(); hls = null; }
-        if (window.Hls && Hls.isSupported()) {
-            hls = new Hls();
-            hls.loadSource(finalUrl);
-            hls.attachMedia(video);
-            hls.on(Hls.Events.MANIFEST_PARSED, () => {
-                video.play().catch(() => {});
-            });
-            hls.on(Hls.Events.ERROR, (event, data) => {
-                if (data && data.fatal) {
-                    document.getElementById("playerStatus").textContent = "● STREAM ERROR";
-                }
-            });
-        } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
-            video.src = finalUrl;
-            video.play().catch(() => {});
-        }
-    }
-
-    async function handleCardClick(video) {
-        const box = document.getElementById("playerBox");
-        document.getElementById("nowPlayingTitle").textContent = video.title;
-        box.classList.add("show");
-        box.scrollIntoView({ behavior: "smooth" });
-
-        if (video.cached_12h && video.play_url) {
-            attachHls(video.play_url, video.title, "● READY");
-            return;
-        }
-
-        document.getElementById("playerStatus").textContent = "● PREPARING...";
-        try {
-            const res = await fetch("/create?url=" + encodeURIComponent(video.share_url));
-            const data = await res.json();
-            if (!data.ok) {
-                document.getElementById("playerStatus").textContent = "● ERROR: " + data.error;
-                return;
-            }
-            attachHls(data.play_url, data.file || video.title, "● READY");
-            loadTrending();
-        } catch (err) {
-            document.getElementById("playerStatus").textContent = "● NETWORK ERROR";
-        }
-    }
-
-    async function loadTrending() {
-        const res = await fetch("/api/trending");
-        const data = await res.json();
+    function renderVideoList() {
         const grid = document.getElementById("trendingGrid");
         const empty = document.getElementById("emptyState");
 
-        if (!data.ok || !data.videos.length) {
+        // Exclude the currently playing video from the list below
+        const visibleVideos = allVideos.filter((v) => v.surl !== currentPlayingSurl);
+
+        if (!visibleVideos.length) {
             grid.innerHTML = "";
             empty.style.display = "block";
             return;
@@ -413,7 +433,7 @@
         empty.style.display = "none";
         grid.innerHTML = "";
 
-        data.videos.forEach((v) => {
+        visibleVideos.forEach((v) => {
             const durText = fmtDuration(v.duration_s);
             const card = document.createElement("div");
             card.className = "yt-card";
@@ -435,7 +455,76 @@
         });
     }
 
-    loadTrending();
+    function attachHls(streamUrl, title, badgeText) {
+        const box = document.getElementById("playerBox");
+        const video = document.getElementById("videoPlayer");
+        const finalUrl = normalizeStreamUrl(streamUrl);
+
+        document.getElementById("nowPlayingTitle").textContent = title;
+        document.getElementById("playerStatus").textContent = badgeText;
+        box.classList.add("show");
+        window.scrollTo({ top: 0, behavior: "smooth" });
+
+        if (hls) { hls.destroy(); hls = null; }
+        if (window.Hls && Hls.isSupported()) {
+            hls = new Hls();
+            hls.loadSource(finalUrl);
+            hls.attachMedia(video);
+            hls.on(Hls.Events.MANIFEST_PARSED, () => {
+                video.play().catch(() => {});
+            });
+            hls.on(Hls.Events.ERROR, (event, data) => {
+                if (data && data.fatal) {
+                    document.getElementById("playerStatus").textContent = "● ERROR";
+                }
+            });
+        } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
+            video.src = finalUrl;
+            video.play().catch(() => {});
+        }
+    }
+
+    async function handleCardClick(video) {
+        currentPlayingSurl = video.surl;
+        renderVideoList(); // Immediately hide playing video from list below
+
+        const box = document.getElementById("playerBox");
+        document.getElementById("nowPlayingTitle").textContent = video.title;
+        box.classList.add("show");
+        window.scrollTo({ top: 0, behavior: "smooth" });
+
+        if (video.cached_12h && video.play_url) {
+            attachHls(video.play_url, video.title, "● READY");
+            return;
+        }
+
+        document.getElementById("playerStatus").textContent = "● LOADING...";
+        try {
+            const res = await fetch("/create?url=" + encodeURIComponent(video.share_url));
+            const data = await res.json();
+            if (!data.ok) {
+                document.getElementById("playerStatus").textContent = "● ERROR";
+                return;
+            }
+            attachHls(data.play_url, data.file || video.title, "● READY");
+            await loadTrending(false);
+        } catch (err) {
+            document.getElementById("playerStatus").textContent = "● ERROR";
+        }
+    }
+
+    async function loadTrending(shouldRender = true) {
+        const res = await fetch("/api/trending");
+        const data = await res.json();
+        if (data.ok) {
+            allVideos = data.videos || [];
+        }
+        if (shouldRender) {
+            renderVideoList();
+        }
+    }
+
+    loadTrending(true);
 </script>
 </body>
 </html>
