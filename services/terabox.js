@@ -139,14 +139,19 @@ async function listFolderFiles(domain, shareid, uk, surl, dirPath, cookie, depth
 }
 
 async function queryShortUrlInfo(domain, surl, cookie) {
-  const infoUrl =
-    `https://${domain}/api/shorturlinfo?app_id=${APP_ID}&web=1&channel=dubox&clienttype=0` +
-    `&shorturl=${encodeURIComponent(surl)}&root=1&dlink=1&jsToken=`;
-  const info = await getJson(infoUrl, cookie);
-  if (!info || info.errno !== 0 || !info.shareid || !info.uk) {
-    throw new Error(info ? `errno=${info.errno}` : "no_response");
+  const variants = [...new Set([surl, surl.replace(/^1/, "")].filter(Boolean))];
+  let lastErr = "no_response";
+  for (const sv of variants) {
+    const infoUrl =
+      `https://${domain}/api/shorturlinfo?app_id=${APP_ID}&web=1&channel=dubox&clienttype=0` +
+      `&shorturl=${encodeURIComponent(sv)}&root=1&dlink=1&jsToken=`;
+    const info = await getJson(infoUrl, cookie);
+    if (info && info.errno === 0 && info.shareid && info.uk) {
+      return { domain, info };
+    }
+    if (info) lastErr = `errno=${info.errno}`;
   }
-  return { domain, info };
+  throw new Error(lastErr);
 }
 
 async function resolveShare(shareUrl, cookie, nameFilter = null, fsId = null, pwd = null) {
@@ -162,7 +167,7 @@ async function resolveShare(shareUrl, cookie, nameFilter = null, fsId = null, pw
 
   const domains = Array.isArray(DM_DOMAINS) && DM_DOMAINS.length
     ? DM_DOMAINS
-    : ["dm.terabox.app", "dm.1024tera.com"];
+    : ["dm.terabox.app", "dm.1024tera.com", "www.terabox.com", "www.1024terabox.com"];
 
   if (pass) {
     const vUrl =
