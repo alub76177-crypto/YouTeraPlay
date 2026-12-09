@@ -535,13 +535,47 @@
         stateBox.hidden = false;
     }
 
+    /* ---------- Related videos: most similar title first, least similar last ---------- */
+    const NOISE = new Set(("the a an of and in on to is for with mkv mp4 avi webm hevc avc web dl webdl webrip bluray brrip bdrip hdrip hdtv dvdrip " +
+        "x264 x265 h264 h265 aac ac3 eac3 ddp5 ddp2 atmos hdr hdr10 sdr dual audio amzn nf dsnp hotstar zee5 esub esubs sub subs").split(" "));
+    const titleTokens = (raw) => {
+        const out = new Set();
+        for (const w of cleanTitle(raw).toLowerCase().split(/[^\p{L}\p{N}]+/u)) {
+            if (w.length < 2 || NOISE.has(w) || /^\d{3,4}p$/.test(w) || /^\d+(bit|mb|gb|kbps)$/.test(w)) continue;
+            const se = w.match(/^s(\d{1,2})e(\d{1,3})$/);          // S01E07 -> season + episode tokens
+            if (se) { out.add("s" + Number(se[1])); out.add("e" + Number(se[2])); } else out.add(w);
+        }
+        return out;
+    };
+    let idfCache = null;
+    const idfOf = (t) => {
+        if (!idfCache) {
+            const df = new Map();
+            for (const v of videos) { v._tok = titleTokens(v.title); for (const t of v._tok) df.set(t, (df.get(t) || 0) + 1); }
+            idfCache = { df, n: videos.length };
+        }
+        return Math.log(1 + idfCache.n / (idfCache.df.get(t) || 1));
+    };
+    function relatedScore(a, b) {
+        if (!a._tok) idfOf("");
+        if (!b._tok) idfOf("");
+        let shared = 0, wa = 0, wb = 0;
+        for (const t of a._tok) { const w = idfOf(t); wa += w; if (b._tok.has(t)) shared += w; }
+        for (const t of b._tok) wb += idfOf(t);
+        return wa + wb ? (2 * shared) / (wa + wb) : 0;
+    }
     function visibleVideos() {
         const tokens = query.toLowerCase().split(/\s+/).filter(Boolean);
-        return videos.filter((v) => v.surl !== current && tokens.every((t) => (v.title + " " + cleanTitle(v.title)).toLowerCase().includes(t)));
+        const list = videos.filter((v) => v.surl !== current && tokens.every((t) => (v.title + " " + cleanTitle(v.title)).toLowerCase().includes(t)));
+        const cur = !query && current && byId(current);
+        if (!cur) return list;
+        // stable sort: equal scores keep the server order (most viewed first)
+        return list.map((v, i) => ({ v, i, s: relatedScore(cur, v) }))
+            .sort((x, y) => (y.s - x.s) || (x.i - y.i)).map((x) => x.v);
     }
 
     function render() {
-        sectionTitle.firstChild.nodeValue = query ? "Search results " : (current ? "Up next " : "Public videos ");
+        sectionTitle.firstChild.nodeValue = query ? "Search results " : (current ? "Related videos " : "Public videos ");
         if (status === "loading") return showSkeleton();
         if (status === "error") {
             countLabel.textContent = "";
@@ -686,6 +720,7 @@
             const data = await res.json();
             if (!data.ok) throw new Error("API error");
             videos = Array.isArray(data.videos) ? data.videos : [];
+            idfCache = null;
             status = "ready";
         } catch (_) {
             status = "error";
