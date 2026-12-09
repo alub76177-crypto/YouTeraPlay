@@ -553,8 +553,13 @@ css.textContent = `
 .pg-top{position:absolute;top:0;left:0;right:0;display:flex;align-items:center;gap:2px;
   padding:max(4px,env(safe-area-inset-top)) max(6px,env(safe-area-inset-right)) 14px max(12px,env(safe-area-inset-left));
   background:linear-gradient(rgba(0,0,0,.6),transparent)}
-.pg-name{flex:1;min-width:0;font-weight:600;font-size:14px;white-space:nowrap;overflow:hidden;
-  text-overflow:ellipsis;text-shadow:0 1px 3px rgba(0,0,0,.6)}
+/* title removed from the player; top bar only holds speed + PiP, right aligned */
+.pg-top{justify-content:flex-end}
+.pg-center{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none}
+.pg-big{width:50px;height:50px;background:rgba(0,0,0,.45);backdrop-filter:blur(3px)}
+.pg-big svg{width:28px;height:28px}
+.pg-full .pg-big{width:58px;height:58px}
+.pg-full .pg-big svg{width:32px;height:32px}
 .pg-txt{width:auto;min-width:40px;padding:0 10px;border-radius:16px;font:700 13px system-ui,sans-serif;height:32px}
 .pg-top .pg-btn{width:34px;height:34px}
 .pg-top .pg-btn.pg-txt{width:auto;height:32px}
@@ -575,13 +580,14 @@ css.textContent = `
 .pg-row2{display:flex;align-items:center;gap:0}
 .pg-row2 .pg-btn{width:36px;height:36px}
 .pg-row2 .pg-btn svg{width:22px;height:22px}
-.pg-time{flex:1;margin-left:6px;font-size:12px;font-variant-numeric:tabular-nums;text-shadow:0 1px 3px rgba(0,0,0,.6);white-space:nowrap}
+.pg-spacer{flex:1}
+.pg-time{margin-right:6px;font-size:12px;font-variant-numeric:tabular-nums;text-shadow:0 1px 3px rgba(0,0,0,.6);white-space:nowrap}
 .pg-time b{opacity:.65;font-weight:500}
 .pg-full .pg-row2 .pg-btn{width:42px;height:42px}
 .pg-full .pg-row2 .pg-btn svg{width:25px;height:25px}
 
 /* ---- quality menu ---- */
-.pg-menu{position:absolute;right:10px;top:46px;min-width:150px;max-height:calc(100% - 96px);overflow-y:auto;
+.pg-menu{position:absolute;right:10px;bottom:68px;min-width:150px;max-height:calc(100% - 90px);overflow-y:auto;
   background:rgba(18,18,32,.96);border:1px solid rgba(255,255,255,.14);border-radius:12px;padding:6px;
   box-shadow:0 10px 30px rgba(0,0,0,.6);display:none;pointer-events:none}
 .pg-menu.open{display:block}
@@ -614,10 +620,11 @@ const ui = document.createElement("div");
 ui.className = "pg-ui";
 ui.innerHTML = `
   <div class="pg-top">
-    <div class="pg-name"></div>
     <button class="pg-btn pg-txt" data-act="speed" aria-label="Playback speed">1x</button>
     <button class="pg-btn" data-act="pip" aria-label="Picture in picture">${ICONS.pip}</button>
-    <button class="pg-btn" data-act="settings" aria-label="Quality settings" hidden>${ICONS.settings}</button>
+  </div>
+  <div class="pg-center">
+    <button class="pg-btn pg-big" data-act="play" aria-label="Play or pause">${ICONS.play}</button>
   </div>
   <div class="pg-menu" role="menu"></div>
   <div class="pg-bottom">
@@ -625,10 +632,9 @@ ui.innerHTML = `
       <div class="pg-track"><div class="pg-buf"></div><div class="pg-fill"></div><div class="pg-thumb"></div></div>
     </div>
     <div class="pg-row2">
-      <button class="pg-btn" data-act="play" aria-label="Play or pause">${ICONS.play}</button>
-      <button class="pg-btn" data-act="back" aria-label="Back 10 seconds">${ICONS.back10}</button>
-      <button class="pg-btn" data-act="fwd" aria-label="Forward 10 seconds">${ICONS.fwd10}</button>
+      <div class="pg-spacer"></div>
       <div class="pg-time"><span class="pg-cur">0:00</span> <b>/</b> <span class="pg-dur">0:00</span></div>
+      <button class="pg-btn" data-act="settings" aria-label="Quality settings" hidden>${ICONS.settings}</button>
       <button class="pg-btn" data-act="fs" aria-label="Fullscreen">${ICONS.fullscreen}</button>
     </div>
   </div>`;
@@ -636,16 +642,11 @@ ui.innerHTML = `
 host.append(layer, hud, skipL, skipR, ui);
 
 const $ = s => ui.querySelector(s);
-const uiName = $(".pg-name"), uiSpeed = $('[data-act="speed"]'), uiPip = $('[data-act="pip"]');
+const uiSpeed = $('[data-act="speed"]'), uiPip = $('[data-act="pip"]');
 const uiPlay = $('[data-act="play"]'), uiFs = $('[data-act="fs"]');
 const uiQ = $('[data-act="settings"]'), qMenu = $(".pg-menu");
 const seekEl = $(".pg-seek"), bufEl = $(".pg-buf"), fillEl = $(".pg-fill"), thumbEl = $(".pg-thumb");
 const curEl = $(".pg-cur"), durEl = $(".pg-dur");
-
-// keep title in sync with #videoTitle
-const syncTitle = () => { uiName.textContent = title.textContent; };
-new MutationObserver(syncTitle).observe(title, { childList: true, characterData: true, subtree: true });
-syncTitle();
 
 if (!(document.pictureInPictureEnabled && video.requestPictureInPicture)) uiPip.hidden = true;
 
@@ -897,8 +898,6 @@ ui.addEventListener("click", e => {
     armHide();
     switch (b.dataset.act) {
         case "play": togglePlay(); break;
-        case "back": seekTo(video.currentTime - CONFIG.skipStep); showHud(ICONS.rewind, `-${CONFIG.skipStep}s`); break;
-        case "fwd": seekTo(video.currentTime + CONFIG.skipStep); showHud(ICONS.forward, `+${CONFIG.skipStep}s`); break;
         case "fs": toggleFs(); break;
         case "settings": qMenuOpen ? closeQMenu() : openQMenu(); break;
         case "quality": switchQuality(b.dataset.q); break;
