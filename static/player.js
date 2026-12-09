@@ -44,6 +44,12 @@ let dash = null;
 let iframeEl = null;
 let session = 0;                                     // cancels stale async work
 
+/* ---- Quality (1080 / 720 / 480 / 360) ---- */
+const QUALS = ["1080", "720", "480", "360"];
+let qualityMap = {};      // { "720": "https://.../fast_stream?token=....m3u8", ... }
+let curQuality = null;    // "720"
+let qBusy = false;
+
 /* =========================================================
    SVG ICONS
    ========================================================= */
@@ -66,6 +72,8 @@ const ICONS = {
     mute: svg(`<path d="M4 9.5C4 9.22 4.22 9 4.5 9H7.5L12.2 4.9C12.85 4.34 13.8 4.8 13.8 5.65V18.35C13.8 19.2 12.85 19.66 12.2 19.1L7.5 15H4.5C4.22 15 4 14.78 4 14.5V9.5Z" fill="currentColor"/><path d="M16.5 9.5L21 14.5M21 9.5L16.5 14.5" ${S}/>`),
     brightnessUp: svg(`<circle cx="12" cy="12" r="4.5" fill="currentColor"/><path d="M12 2.5V4.5M12 19.5V21.5M2.5 12H4.5M19.5 12H21.5M5.3 5.3L6.7 6.7M17.3 17.3L18.7 18.7M5.3 18.7L6.7 17.3M17.3 6.7L18.7 5.3" ${S}/>`),
     brightnessDown: svg(`<circle cx="12" cy="12" r="3" fill="currentColor"/><path d="M12 4V5.5M12 18.5V20M4 12H5.5M18.5 12H20M6.3 6.3L7.3 7.3M16.7 16.7L17.7 17.7M6.3 17.7L7.3 16.7M16.7 7.3L17.7 6.3" ${S}/>`),
+    settings: svg(`<circle cx="12" cy="12" r="3" ${S}/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" ${S}/>`),
+    check: svg(`<path d="M5 12.5l4.5 4.5L19 7.5" ${S}/>`),
     pip: svg(`<rect x="3" y="5" width="18" height="14" rx="2.5" ${S}/><rect x="11.5" y="11" width="7" height="5" rx="1" fill="currentColor"/>`)
 };
 
@@ -201,6 +209,9 @@ function removeIframe() {
 
 function stopPlayer() {
     session++;
+    qualityMap = {}; curQuality = null; qBusy = false;
+    if (typeof closeQMenu === "function") closeQMenu();
+    if (typeof renderQualityUI === "function") renderQualityUI();
     destroyEngines();
     removeIframe();
     video.pause();
@@ -422,6 +433,9 @@ async function startPlayer() {
             try {
                 await tryStream(url, info.kind, token);
                 if (token !== session) return;
+                // Trending/Public page passes the qualities it already knows (no extra request)
+                if (window.ytpPreset && window.ytpPreset.qualities)
+                    setQualities(window.ytpPreset.qualities, window.ytpPreset.quality, url);
                 setLoading(false);
                 setStatus("Video is ready to play.");
                 return autoplay();
@@ -455,6 +469,7 @@ async function startPlayer() {
             try {
                 await tryStream(resolved.play_url, guessTypeFromStream(resolved.play_url), token);
                 if (token !== session) return;
+                setQualities(resolved.qualities, resolved.quality, resolved.play_url);
                 setLoading(false);
                 setStatus("Video is ready to play.");
                 return autoplay();
@@ -535,35 +550,49 @@ css.textContent = `
 .pg-btn svg{width:26px;height:26px;filter:drop-shadow(0 1px 2px rgba(0,0,0,.5))}
 .pg-btn[hidden]{display:none}
 
-.pg-top{position:absolute;top:0;left:0;right:0;display:flex;align-items:center;gap:6px;
-  padding:max(8px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) 18px max(14px,env(safe-area-inset-left));
-  background:linear-gradient(rgba(0,0,0,.75),transparent)}
-.pg-name{flex:1;min-width:0;font-weight:600;font-size:15px;white-space:nowrap;overflow:hidden;
+.pg-top{position:absolute;top:0;left:0;right:0;display:flex;align-items:center;gap:2px;
+  padding:max(4px,env(safe-area-inset-top)) max(6px,env(safe-area-inset-right)) 14px max(12px,env(safe-area-inset-left));
+  background:linear-gradient(rgba(0,0,0,.6),transparent)}
+.pg-name{flex:1;min-width:0;font-weight:600;font-size:14px;white-space:nowrap;overflow:hidden;
   text-overflow:ellipsis;text-shadow:0 1px 3px rgba(0,0,0,.6)}
-.pg-txt{width:auto;min-width:48px;padding:0 12px;border-radius:20px;font:700 14px system-ui,sans-serif;height:36px}
-
-.pg-center{position:absolute;top:50%;left:0;right:0;transform:translateY(-50%);display:flex;
-  justify-content:center;align-items:center;gap:clamp(18px,9vw,60px);pointer-events:none}
-.pg-mid svg{width:40px;height:40px}
-.pg-mid{width:56px;height:56px}
-.pg-big{width:68px;height:68px;background:rgba(0,0,0,.5);backdrop-filter:blur(4px)}
-.pg-big svg{width:38px;height:38px}
+.pg-txt{width:auto;min-width:40px;padding:0 10px;border-radius:16px;font:700 13px system-ui,sans-serif;height:32px}
+.pg-top .pg-btn{width:34px;height:34px}
+.pg-top .pg-btn.pg-txt{width:auto;height:32px}
+.pg-top .pg-btn svg{width:22px;height:22px}
 
 .pg-bottom{position:absolute;bottom:0;left:0;right:0;
-  padding:22px max(14px,env(safe-area-inset-right)) max(6px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left));
-  background:linear-gradient(transparent,rgba(0,0,0,.8))}
-.pg-seek{position:relative;height:28px;display:flex;align-items:center;cursor:pointer;touch-action:none}
-.pg-track{position:relative;width:100%;height:4px;border-radius:4px;background:rgba(255,255,255,.3);transition:height .12s}
-.pg-seek:hover .pg-track,.pg-seek.active .pg-track{height:6px}
-.pg-buf,.pg-fill{position:absolute;left:0;top:0;height:100%;border-radius:4px;width:0}
+  padding:14px max(10px,env(safe-area-inset-right)) max(2px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left));
+  background:linear-gradient(transparent,rgba(0,0,0,.7))}
+.pg-seek{position:relative;height:22px;display:flex;align-items:center;cursor:pointer;touch-action:none}
+.pg-track{position:relative;width:100%;height:3px;border-radius:3px;background:rgba(255,255,255,.3);transition:height .12s}
+.pg-seek:hover .pg-track,.pg-seek.active .pg-track{height:5px}
+.pg-buf,.pg-fill{position:absolute;left:0;top:0;height:100%;border-radius:3px;width:0}
 .pg-buf{background:rgba(255,255,255,.35)}
 .pg-fill{background:#a78bfa}
-.pg-thumb{position:absolute;top:50%;left:0;width:14px;height:14px;border-radius:50%;background:#fff;
+.pg-thumb{position:absolute;top:50%;left:0;width:12px;height:12px;border-radius:50%;background:#fff;
   transform:translate(-50%,-50%);box-shadow:0 0 0 3px rgba(167,139,250,.45),0 1px 4px rgba(0,0,0,.5);transition:transform .12s}
 .pg-seek.active .pg-thumb{transform:translate(-50%,-50%) scale(1.3)}
-.pg-row2{display:flex;align-items:center;gap:4px}
-.pg-time{flex:1;font-size:13px;font-variant-numeric:tabular-nums;text-shadow:0 1px 3px rgba(0,0,0,.6)}
+.pg-row2{display:flex;align-items:center;gap:0}
+.pg-row2 .pg-btn{width:36px;height:36px}
+.pg-row2 .pg-btn svg{width:22px;height:22px}
+.pg-time{flex:1;margin-left:6px;font-size:12px;font-variant-numeric:tabular-nums;text-shadow:0 1px 3px rgba(0,0,0,.6);white-space:nowrap}
 .pg-time b{opacity:.65;font-weight:500}
+.pg-full .pg-row2 .pg-btn{width:42px;height:42px}
+.pg-full .pg-row2 .pg-btn svg{width:25px;height:25px}
+
+/* ---- quality menu ---- */
+.pg-menu{position:absolute;right:10px;top:46px;min-width:150px;max-height:calc(100% - 96px);overflow-y:auto;
+  background:rgba(18,18,32,.96);border:1px solid rgba(255,255,255,.14);border-radius:12px;padding:6px;
+  box-shadow:0 10px 30px rgba(0,0,0,.6);display:none;pointer-events:none}
+.pg-menu.open{display:block}
+.pg-ui.show .pg-menu.open{pointer-events:auto}
+.pg-mh{padding:6px 10px 4px;font-size:11px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:#a1a1c0}
+.pg-qi{display:flex;align-items:center;justify-content:space-between;gap:14px;width:100%;background:none;border:0;
+  color:#fff;font:600 14px system-ui,sans-serif;padding:9px 10px;border-radius:8px;cursor:pointer;text-align:left;
+  -webkit-tap-highlight-color:transparent}
+.pg-qi:active{background:rgba(255,255,255,.14)}
+.pg-qi.on{color:#c4b5fd;background:rgba(167,139,250,.16)}
+.pg-qi svg{width:18px;height:18px}
 `;
 document.head.appendChild(css);
 
@@ -588,19 +617,18 @@ ui.innerHTML = `
     <div class="pg-name"></div>
     <button class="pg-btn pg-txt" data-act="speed" aria-label="Playback speed">1x</button>
     <button class="pg-btn" data-act="pip" aria-label="Picture in picture">${ICONS.pip}</button>
+    <button class="pg-btn" data-act="settings" aria-label="Quality settings" hidden>${ICONS.settings}</button>
   </div>
-  <div class="pg-center">
-    <button class="pg-btn pg-mid" data-act="back" aria-label="Back 10 seconds">${ICONS.back10}</button>
-    <button class="pg-btn pg-big" data-act="play" aria-label="Play or pause">${ICONS.play}</button>
-    <button class="pg-btn pg-mid" data-act="fwd" aria-label="Forward 10 seconds">${ICONS.fwd10}</button>
-  </div>
+  <div class="pg-menu" role="menu"></div>
   <div class="pg-bottom">
     <div class="pg-seek" role="slider" aria-label="Seek">
       <div class="pg-track"><div class="pg-buf"></div><div class="pg-fill"></div><div class="pg-thumb"></div></div>
     </div>
     <div class="pg-row2">
+      <button class="pg-btn" data-act="play" aria-label="Play or pause">${ICONS.play}</button>
+      <button class="pg-btn" data-act="back" aria-label="Back 10 seconds">${ICONS.back10}</button>
+      <button class="pg-btn" data-act="fwd" aria-label="Forward 10 seconds">${ICONS.fwd10}</button>
       <div class="pg-time"><span class="pg-cur">0:00</span> <b>/</b> <span class="pg-dur">0:00</span></div>
-      <button class="pg-btn" data-act="vol" aria-label="Mute or unmute">${ICONS.volumeUp}</button>
       <button class="pg-btn" data-act="fs" aria-label="Fullscreen">${ICONS.fullscreen}</button>
     </div>
   </div>`;
@@ -609,7 +637,8 @@ host.append(layer, hud, skipL, skipR, ui);
 
 const $ = s => ui.querySelector(s);
 const uiName = $(".pg-name"), uiSpeed = $('[data-act="speed"]'), uiPip = $('[data-act="pip"]');
-const uiPlay = $('[data-act="play"]'), uiVol = $('[data-act="vol"]'), uiFs = $('[data-act="fs"]');
+const uiPlay = $('[data-act="play"]'), uiFs = $('[data-act="fs"]');
+const uiQ = $('[data-act="settings"]'), qMenu = $(".pg-menu");
 const seekEl = $(".pg-seek"), bufEl = $(".pg-buf"), fillEl = $(".pg-fill"), thumbEl = $(".pg-thumb");
 const curEl = $(".pg-cur"), durEl = $(".pg-dur");
 
@@ -621,7 +650,7 @@ syncTitle();
 if (!(document.pictureInPictureEnabled && video.requestPictureInPicture)) uiPip.hidden = true;
 
 /* ---- Show / auto-hide (4 sec) ---- */
-let uiTimer = null, uiVisible = false, seeking = false;
+let uiTimer = null, uiVisible = false, seeking = false, qMenuOpen = false;
 
 function armHide() {
     clearTimeout(uiTimer);
@@ -633,7 +662,7 @@ function showUI() {
     armHide();
 }
 function hideUI() {
-    if (seeking) return armHide();
+    if (seeking || qMenuOpen) return armHide();
     uiVisible = false;
     ui.classList.remove("show");
     clearTimeout(uiTimer);
@@ -671,7 +700,6 @@ function renderPlayIcon() {
 function volIcon(level) {
     return level === 0 ? ICONS.mute : level < 0.5 ? ICONS.volumeDown : ICONS.volumeUp;
 }
-function renderVolIcon() { uiVol.innerHTML = volIcon(video.muted ? 0 : vLevel); }
 let fsOn = false, nativeFs = false, lockFailed = false, savedCss = "";
 function renderFsIcon() { uiFs.innerHTML = fsOn ? ICONS.exitFullscreen : ICONS.fullscreen; }
 
@@ -680,7 +708,6 @@ video.addEventListener("timeupdate", () => { if (!seeking) renderTime(video.curr
     video.addEventListener(ev, () => { renderTime(video.currentTime || 0); renderBuffer(); }));
 video.addEventListener("progress", renderBuffer);
 ["play", "pause", "ended", "playing", "emptied"].forEach(ev => video.addEventListener(ev, renderPlayIcon));
-video.addEventListener("volumechange", renderVolIcon);
 video.addEventListener("ratechange", () => { uiSpeed.textContent = video.playbackRate + "x"; });
 video.addEventListener("ended", showUI);
 ["fullscreenchange", "webkitfullscreenchange"].forEach(ev => document.addEventListener(ev, () => {
@@ -689,7 +716,7 @@ video.addEventListener("ended", showUI);
 }));
 window.addEventListener("resize", () => { if (fsOn) applyFsLayout(); });
 window.addEventListener("orientationchange", () => { if (fsOn) setTimeout(applyFsLayout, 250); });
-renderTime(0); renderPlayIcon(); renderVolIcon();
+renderTime(0); renderPlayIcon();
 
 /* ---- Seek bar (drag + tap) ---- */
 let scrubT = 0;
@@ -783,6 +810,81 @@ function exitFs() {
 
 function toggleFs() { fsOn ? exitFs() : enterFs(); }
 
+/* =========================================================
+   Quality menu
+   ========================================================= */
+function setQualities(map, curRaw, playUrl) {
+    qualityMap = {};
+    for (const q of QUALS) if (map && map[q]) qualityMap[q] = fixHost(map[q]);
+    let cur = null;
+    const pu = playUrl ? fixHost(playUrl) : "";
+    for (const q of QUALS) if (qualityMap[q] && qualityMap[q] === pu) cur = q;
+    if (!cur && curRaw) {
+        const m = String(curRaw).match(/(\d{3,4})$/);
+        if (m && qualityMap[m[1]]) cur = m[1];
+    }
+    curQuality = cur;
+    renderQualityUI();
+}
+
+function renderQualityUI() {
+    const keys = QUALS.filter(q => qualityMap[q]);
+    uiQ.hidden = keys.length === 0;
+    qMenu.innerHTML = `<div class="pg-mh">Quality</div>` + keys.map(q =>
+        `<button class="pg-qi${q === curQuality ? " on" : ""}" data-act="quality" data-q="${q}" role="menuitem">` +
+        `<span>${q}p</span>${q === curQuality ? ICONS.check : ""}</button>`).join("");
+}
+
+function openQMenu() { qMenuOpen = true; qMenu.classList.add("open"); armHide(); }
+function closeQMenu() { qMenuOpen = false; qMenu.classList.remove("open"); }
+
+async function switchQuality(q) {
+    closeQMenu();
+    if (!qualityMap[q] || q === curQuality || qBusy) return;
+    const prev = curQuality, prevUrl = prev && qualityMap[prev];
+    const t = video.currentTime || 0;
+    const wasPlaying = !video.paused && !video.ended;
+    qBusy = true;
+    const token = ++session;
+    loading.style.display = "flex";
+    setStatus("Switching to " + q + "p...");
+
+    // wait for the new stream's metadata so the old position can be restored
+    const resume = async () => {
+        await new Promise(r => {
+            const f = () => r();
+            video.addEventListener("loadedmetadata", f, { once: true });
+            setTimeout(r, 8000);
+        });
+        if (token !== session) return;
+        if (t > 0 && isFinite(video.duration)) video.currentTime = Math.min(t, Math.max(0, video.duration - 0.5));
+        if (wasPlaying) video.play().catch(() => { });
+    };
+
+    try {
+        const resumed = resume();
+        await tryStream(qualityMap[q], "hls", token);
+        if (token !== session) return;
+        curQuality = q;
+        await resumed;
+        setStatus("Quality: " + q + "p");
+    } catch (e) {
+        if (token !== session) return;
+        setStatus("Could not switch to " + q + "p.", true);
+        if (prevUrl) {
+            try {
+                const resumed = resume();
+                await tryStream(prevUrl, "hls", token);
+                await resumed;
+            } catch { /* keep going */ }
+        }
+    } finally {
+        qBusy = false;
+        if (token === session) loading.style.display = "none";
+        renderQualityUI();
+    }
+}
+
 /* ---- Button actions ---- */
 function togglePlay() {
     if (video.ended) { seekTo(0); video.play().catch(() => { }); }
@@ -797,12 +899,9 @@ ui.addEventListener("click", e => {
         case "play": togglePlay(); break;
         case "back": seekTo(video.currentTime - CONFIG.skipStep); showHud(ICONS.rewind, `-${CONFIG.skipStep}s`); break;
         case "fwd": seekTo(video.currentTime + CONFIG.skipStep); showHud(ICONS.forward, `+${CONFIG.skipStep}s`); break;
-        case "vol":
-            if (video.muted) { applyVolume(vLevel > 0 ? vLevel : 0.5); }
-            else video.muted = true;
-            showVolHud(video.muted ? 0 : vLevel, video.muted ? "Muted" : null);
-            break;
         case "fs": toggleFs(); break;
+        case "settings": qMenuOpen ? closeQMenu() : openQMenu(); break;
+        case "quality": switchQuality(b.dataset.q); break;
         case "speed": {
             const i = CONFIG.speeds.indexOf(video.playbackRate);
             video.playbackRate = CONFIG.speeds[(i + 1) % CONFIG.speeds.length];
@@ -945,6 +1044,7 @@ let g = null;
 
 layer.addEventListener("pointerdown", e => {
     if (e.pointerType === "mouse" && e.button !== 0) return;
+    if (qMenuOpen) { closeQMenu(); return; }          // tap outside the menu just closes it
     const r = layer.getBoundingClientRect();
     const rot = isRot(), p = pt(e);
     const w = rot ? r.height : r.width, h = rot ? r.width : r.height;
