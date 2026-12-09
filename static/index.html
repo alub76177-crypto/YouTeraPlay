@@ -8,7 +8,7 @@
     <link rel="stylesheet" href="/static/style.css">
     <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
     <style>
-        .header { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: nowrap; }
+        .header { position: sticky; top: 0; z-index: 900; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: nowrap; background: rgba(13, 13, 26, 0.92); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
         .header-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
         .header-left .logo { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; font-size: 1.05rem; }
         .header-right { display: flex; align-items: center; position: relative; flex-shrink: 0; }
@@ -277,6 +277,55 @@
             justify-content: center;
             cursor: pointer;
         }
+        .appearance-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 10px 6px 14px;
+            margin-bottom: 10px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+            color: #e2e8f0;
+            font-size: 0.95rem;
+            font-weight: 500;
+        }
+        .theme-pill-switch {
+            position: relative;
+            width: 54px;
+            height: 28px;
+            border-radius: 999px;
+            background: #e2e8f0;
+            border: 1.5px solid #cbd5e1;
+            padding: 2px;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            transition: background 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
+        }
+        .theme-pill-switch.is-dark {
+            background: #0b1120;
+            border-color: #3b82f6;
+            box-shadow: 0 0 10px rgba(59, 130, 246, 0.35);
+        }
+        .theme-pill-thumb {
+            width: 22px;
+            height: 22px;
+            border-radius: 50%;
+            background: #ffffff;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transform: translateX(0);
+            transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), background 0.25s ease;
+            box-shadow: 0 2px 5px rgba(0, 0, 0, 0.25);
+        }
+        .theme-pill-switch.is-dark .theme-pill-thumb {
+            transform: translateX(25px);
+            background: #1e293b;
+        }
+        .theme-pill-switch .icon-moon { display: none; }
+        .theme-pill-switch .icon-sun { display: block; }
+        .theme-pill-switch.is-dark .icon-moon { display: block; }
+        .theme-pill-switch.is-dark .icon-sun { display: none; }
         .drawer-nav { display: flex; flex-direction: column; gap: 8px; }
         .drawer-item {
             display: flex;
@@ -403,6 +452,21 @@
             </button>
         </div>
 
+        <div class="appearance-row">
+            <span>Appearance</span>
+            <button type="button" class="theme-pill-switch is-dark" id="appearanceToggleBtn" aria-label="Toggle Appearance" aria-pressed="true">
+                <span class="theme-pill-thumb">
+                    <svg class="icon-sun" xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#f97316" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="12" cy="12" r="4"/>
+                        <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
+                    </svg>
+                    <svg class="icon-moon" xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="#60a5fa" stroke="#60a5fa" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+                    </svg>
+                </span>
+            </button>
+        </div>
+
         <nav class="drawer-nav">
             <div class="drawer-item active" onclick="window.location.href='/'">
                 <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -506,6 +570,13 @@
     function closeDrawer() { sideDrawer.classList.remove("open"); backdrop.classList.remove("open"); }
     closeBtn.addEventListener("click", closeDrawer);
     backdrop.addEventListener("click", closeDrawer);
+    const appearanceBtn = document.getElementById("appearanceToggleBtn");
+    if (appearanceBtn) {
+        appearanceBtn.addEventListener("click", () => {
+            const isDark = appearanceBtn.classList.toggle("is-dark");
+            appearanceBtn.setAttribute("aria-pressed", String(isDark));
+        });
+    }
 </script>
 
 <script src="/static/auth.js"></script>
