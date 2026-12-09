@@ -10,8 +10,14 @@ router.get("/", (req, res) => {
   res.sendFile(path.join(staticDir, "index.html"));
 });
 
-router.get(["/trending", "/trending/"], (req, res) => {
+router.get(["/public", "/public/"], (req, res) => {
   res.sendFile(path.join(staticDir, "trending.html"));
+});
+
+// Old URL -> new URL (keeps old bookmarks/links working, incl. ?v=...)
+router.get(["/trending", "/trending/"], (req, res) => {
+  const qs = req.url.includes("?") ? req.url.slice(req.url.indexOf("?")) : "";
+  res.redirect(301, "/public" + qs);
 });
 
 router.get("/health", async (req, res) => {
