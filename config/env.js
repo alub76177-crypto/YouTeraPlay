@@ -22,7 +22,7 @@ const DM_DOMAINS = ["dm.terabox.app", "dm.1024tera.com"];
 
 const ALLOWED_DOMAINS = [
   "terabox.com",
-  "teraboxurl", 
+  "teraboxurl.com", 
   "terabox.app",
   "1024terabox.com",
   "1024tera.com",
