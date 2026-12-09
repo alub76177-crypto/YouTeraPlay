@@ -67,7 +67,7 @@ async function handleCreate(req, res) {
 
     if (existingRes.rows.length > 0) {
       const existing = existingRes.rows[0];
-      await pool.query("UPDATE thumbnails SET views = views + 1 WHERE surl = $1", [surl]);
+      await pool.query("UPDATE thumbnails SET views = views + 1, last_viewed_at = NOW() WHERE surl = $1", [surl]);
 
       const rem = Math.max(0, existing.rem_seconds || 0);
       const expTs = Math.floor(Date.now() / 1000) + rem;

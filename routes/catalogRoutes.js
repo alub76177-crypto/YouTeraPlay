@@ -12,7 +12,7 @@ router.get("/api/public", async (req, res) => {
     const base = baseUrlOf(req);
     const { rows } = await pool.query(`
       SELECT t.surl, t.share_url, t.title, t.thumbnail_url, t.size_mb,
-             t.duration_s, t.views, t.created_at,
+             t.duration_s, t.views, t.created_at, t.last_viewed_at,
              v.token AS active_token, v.default_quality,
              v.url_1080, v.url_720, v.url_480, v.url_360,
              EXTRACT(EPOCH FROM (v.expires_at - NOW()))::INT AS rem_seconds
@@ -32,6 +32,8 @@ router.get("/api/public", async (req, res) => {
         size_mb: Number(r.size_mb || 0),
         duration_s: r.duration_s || 0,
         views: r.views || 1,
+        created_at: r.created_at || null,
+        last_viewed_at: r.last_viewed_at || r.created_at || null,
         cached_12h: hasActive,
         play_url: hasActive ? `${base}/fast_stream?token=${r.active_token}.m3u8` : "",
         quality: r.default_quality || "M3U8_AUTO_480",

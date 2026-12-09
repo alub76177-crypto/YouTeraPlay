@@ -394,6 +394,24 @@
             .page.watching .ci { padding: 0; }
             .page.watching .ci h3 { font-size: .9rem; }
         }
+    
+        .section-head { display: flex; align-items: center; justify-content: space-between; margin: 2px 2px 12px; position: relative; }
+        .section-head .section-title { margin: 0; }
+        .filter-wrap { position: relative; }
+        .filter-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 34px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--border); background: var(--card); color: var(--text); cursor: pointer; font-size: .8rem; font-weight: 600; }
+        .filter-btn.active { border-color: #a855f7; background: rgba(168,85,247,.14); color: #a855f7; }
+        .filter-badge { background: #a855f7; color: #fff; font-size: .68rem; font-weight: 700; min-width: 17px; height: 17px; border-radius: 99px; display: inline-flex; align-items: center; justify-content: center; padding: 0 4px; }
+        .filter-card { position: absolute; top: calc(100% + 8px); right: 0; width: 225px; background: var(--surface, #16162a); border: 1px solid var(--border); border-radius: 14px; box-shadow: 0 14px 34px rgba(0,0,0,.35); padding: 8px; z-index: 60; display: none; flex-direction: column; gap: 3px; }
+        body.light-theme .filter-card { background: #ffffff; box-shadow: 0 12px 30px rgba(15,23,42,.14); }
+        .filter-card.open { display: flex; }
+        .filter-remove { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 8px 10px; border: none; border-bottom: 1px solid var(--border); background: transparent; color: #f43f5e; font-size: .82rem; font-weight: 600; cursor: pointer; text-align: left; margin-bottom: 3px; }
+        .filter-remove:disabled { opacity: .45; cursor: default; }
+        .filter-opt { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 9px 10px; border: none; border-radius: 9px; background: transparent; color: var(--text); font-size: .85rem; font-weight: 500; cursor: pointer; text-align: left; }
+        .filter-opt:hover:not(:disabled) { background: rgba(168,85,247,.12); }
+        .filter-opt:disabled { opacity: .42; cursor: not-allowed; }
+        .filter-box { width: 18px; height: 18px; border-radius: 5px; border: 1.5px solid var(--muted); display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 800; color: #fff; flex-shrink: 0; }
+        .filter-opt.checked .filter-box { background: #a855f7; border-color: #a855f7; }
+
     </style>
     <link rel="icon" type="image/png" href="/static/logo.png">
 </head>
@@ -520,7 +538,25 @@
     <!-- Only this part scrolls -->
     <main class="feed" id="feed">
         <div class="feed-inner">
-            <h2 class="section-title" id="sectionTitle">Public videos <small id="countLabel"></small></h2>
+            <div class="section-head">
+                <h2 class="section-title" id="sectionTitle">Public videos <small id="countLabel"></small></h2>
+                <div class="filter-wrap" id="filterWrap">
+                    <button type="button" class="filter-btn" id="filterBtn" aria-label="Filter videos" title="Filter videos">
+                        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+                            <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/>
+                        </svg>
+                        <span class="filter-badge" id="filterBadge" hidden>0</span>
+                    </button>
+                    <div class="filter-card" id="filterCard" role="menu">
+                        <button type="button" class="filter-remove" id="removeFilterBtn" disabled>Remove filter</button>
+                        <button type="button" class="filter-opt" data-filter="recent"><span>Recent</span><span class="filter-box"></span></button>
+                        <button type="button" class="filter-opt" data-filter="popular"><span>Most popular</span><span class="filter-box"></span></button>
+                        <button type="button" class="filter-opt" data-filter="trending"><span>Trending</span><span class="filter-box"></span></button>
+                        <button type="button" class="filter-opt" data-filter="indian"><span>Indian</span><span class="filter-box"></span></button>
+                        <button type="button" class="filter-opt" data-filter="desi"><span>Desi</span><span class="filter-box"></span></button>
+                    </div>
+                </div>
+            </div>
             <div class="grid" id="grid" aria-live="polite"></div>
             <div class="state" id="state" hidden></div>
         </div>
@@ -657,10 +693,59 @@
         for (const t of b._tok) wb += idfOf(t);
         return wa + wb ? (2 * shared) / (wa + wb) : 0;
     }
+    
+    let activeFilters = [];
+    const filterBtn = $("filterBtn"), filterCard = $("filterCard"), filterBadge = $("filterBadge"), removeFilterBtn = $("removeFilterBtn");
+
+    function syncFilterUI() {
+        filterBtn.classList.toggle("active", activeFilters.length > 0);
+        filterBadge.hidden = activeFilters.length === 0;
+        filterBadge.textContent = String(activeFilters.length);
+        removeFilterBtn.disabled = activeFilters.length === 0;
+        filterCard.querySelectorAll(".filter-opt").forEach((btn) => {
+            const key = btn.dataset.filter;
+            const isChecked = activeFilters.includes(key);
+            btn.classList.toggle("checked", isChecked);
+            btn.querySelector(".filter-box").textContent = isChecked ? "✓" : "";
+            btn.disabled = !isChecked && activeFilters.length >= 2;
+        });
+    }
+
+    filterBtn.addEventListener("click", (e) => { e.stopPropagation(); filterCard.classList.toggle("open"); });
+    document.addEventListener("click", (e) => { if (!e.target.closest("#filterWrap")) filterCard.classList.remove("open"); });
+    removeFilterBtn.addEventListener("click", () => { activeFilters = []; syncFilterUI(); render(); });
+    filterCard.querySelectorAll(".filter-opt").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            const key = btn.dataset.filter;
+            if (activeFilters.includes(key)) activeFilters = activeFilters.filter((k) => k !== key);
+            else if (activeFilters.length < 2) activeFilters.push(key);
+            syncFilterUI();
+            render();
+        });
+    });
+
+    function isToday(iso) {
+        if (!iso) return false;
+        const d = new Date(iso);
+        if (Number.isNaN(d.getTime())) return false;
+        const now = new Date();
+        return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate();
+    }
+
     function visibleVideos() {
         const tokens = query.toLowerCase().split(/\s+/).filter(Boolean);
-        const list = videos.filter((v) => v.surl !== current && tokens.every((t) => (v.title + " " + cleanTitle(v.title)).toLowerCase().includes(t)));
-        const cur = !query && current && byId(current);
+        let list = videos.filter((v) => v.surl !== current && tokens.every((t) => (v.title + " " + cleanTitle(v.title)).toLowerCase().includes(t)));
+        if (activeFilters.includes("trending")) list = list.filter((v) => isToday(v.last_viewed_at));
+        if (activeFilters.includes("indian")) list = list.filter((v) => /\bindian\b/i.test(v.title + " " + cleanTitle(v.title)));
+        if (activeFilters.includes("desi")) list = list.filter((v) => /\bdesi\b/i.test(v.title + " " + cleanTitle(v.title)));
+        if (activeFilters.includes("popular") && activeFilters.includes("recent")) {
+            list = [...list].sort((a, b) => (Number(b.views || 0) - Number(a.views || 0)) || (new Date(b.created_at || 0) - new Date(a.created_at || 0)));
+        } else if (activeFilters.includes("popular")) {
+            list = [...list].sort((a, b) => Number(b.views || 0) - Number(a.views || 0));
+        } else if (activeFilters.includes("recent")) {
+            list = [...list].sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0));
+        }
+        const cur = !query && !activeFilters.length && current && byId(current);
         if (!cur) return list;
         // stable sort: equal scores keep the server order (most viewed first)
         return list.map((v, i) => ({ v, i, s: relatedScore(cur, v) }))
