@@ -1,0 +1,709 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#0d0d1a">
+    <title>Public Videos - YouTeraPlay</title>
+    <link rel="stylesheet" href="/static/style.css">
+    <style>
+        :root {
+            --bg: #090914;
+            --panel: #0d0d1a;
+            --line: #202033;
+            --text: #f1f5f9;
+            --muted: #9a9ab2;
+            --accent: #a78bfa;
+            --grad: linear-gradient(135deg, #ec4899, #7c3aed);
+            --topbar-h: 56px;
+        }
+        html, body { height: 100%; margin: 0; padding: 0; background: var(--bg); overflow: hidden; }
+        body {
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            height: 100dvh;
+            min-height: 0;
+            color: var(--text);
+            font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+        }
+        [hidden] { display: none !important; }
+
+        /* ---------- Top bar ---------- */
+        .topbar {
+            flex: none;
+            height: var(--topbar-h);
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 0 12px;
+            background: var(--panel);
+            border-bottom: 1px solid var(--line);
+            position: relative;
+            z-index: 20;
+        }
+        .topbar .logo { font-size: 20px; display: inline-flex; align-items: center; white-space: nowrap; }
+        .topbar .logo-icon { width: 30px; height: 30px; margin-right: 7px; }
+
+        .search {
+            flex: 1;
+            min-width: 0;
+            max-width: 640px;
+            margin: 0 auto;
+            height: 40px;
+            display: flex;
+            align-items: center;
+            background: #151525;
+            border: 1px solid #34344e;
+            border-radius: 999px;
+            overflow: hidden;
+            transition: border-color .15s, box-shadow .15s;
+        }
+        .search:focus-within { border-color: #8b5cf6; box-shadow: 0 0 0 3px rgba(139, 92, 246, .2); }
+        .search input {
+            flex: 1;
+            min-width: 0;
+            height: 100%;
+            background: transparent;
+            border: 0;
+            outline: 0;
+            color: #fff;
+            font-size: 16px;
+            padding: 0 4px 0 16px;
+        }
+        .search input::placeholder { color: #7c7c96; }
+        .search .clear {
+            width: 36px;
+            height: 100%;
+            border: 0;
+            background: transparent;
+            color: #b4b4cc;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .search .clear:hover { color: #fff; }
+        .search .go {
+            width: 56px;
+            height: 100%;
+            border: 0;
+            border-left: 1px solid #34344e;
+            background: #1b1b30;
+            color: #cbd5e1;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .search .go:hover { background: #24243e; color: #fff; }
+        .topbar-end { flex: none; width: 0; }
+
+        .header-left { display: flex; align-items: center; gap: 12px; }
+        .more-btn {
+            background: rgba(255, 255, 255, 0.06);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            border-radius: 10px;
+            width: 38px;
+            height: 38px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            padding: 0;
+            flex-shrink: 0;
+        }
+        .more-btn:hover { background: rgba(255, 255, 255, 0.14); }
+        .drawer-backdrop {
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.65);
+            backdrop-filter: blur(3px);
+            opacity: 0;
+            visibility: hidden;
+            pointer-events: none;
+            transition: opacity 0.25s ease, visibility 0.25s ease;
+            z-index: 1000;
+        }
+        .drawer-backdrop.open { opacity: 1; visibility: visible; pointer-events: auto; }
+        .side-drawer {
+            position: fixed;
+            top: 0; left: 0; bottom: 0;
+            width: 285px;
+            max-width: 82vw;
+            background: #0e0e1c;
+            border-right: 1px solid rgba(255, 255, 255, 0.1);
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            padding: 18px 16px;
+            transform: translateX(-100%);
+            transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+            z-index: 1001;
+            pointer-events: none;
+        }
+        .side-drawer.open { transform: translateX(0); pointer-events: auto; }
+        .drawer-top {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding-bottom: 16px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+            margin-bottom: 14px;
+        }
+        .drawer-close {
+            background: rgba(255, 255, 255, 0.06);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            color: #cbd5e1;
+            width: 34px;
+            height: 34px;
+            border-radius: 9px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+        }
+        .drawer-nav { display: flex; flex-direction: column; gap: 8px; }
+        .drawer-item {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            padding: 12px 14px;
+            border-radius: 12px;
+            color: #cbd5e1;
+            text-decoration: none;
+            font-size: 0.96rem;
+            font-weight: 500;
+            border: 1px solid transparent;
+            cursor: pointer;
+        }
+        .drawer-item.active {
+            background: linear-gradient(135deg, rgba(236, 72, 153, 0.18), rgba(139, 92, 246, 0.22));
+            border-color: rgba(168, 85, 247, 0.45);
+            color: #ffffff;
+            font-weight: 600;
+        }
+        .drawer-item.active svg { stroke: #e879f9; }
+        .drawer-item.premium-item {
+            background: rgba(250, 204, 21, 0.1);
+            border-color: rgba(250, 204, 21, 0.25);
+            color: #facc15;
+            font-weight: 600;
+            margin-top: 4px;
+        }
+        .drawer-footer { display: none; }
+
+        /* ---------- Page layout ---------- */
+        .page { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+
+        /* Player area: never scrolls with the feed */
+        .player-area { flex: none; display: none; border-bottom: 1px solid var(--line); background: var(--bg); }
+        .page.watching .player-area { display: block; }
+        .stage { background: #000; }
+        .stage .video-container {
+            width: 100%;
+            width: min(100%, calc(46vh * 1.7778));
+            width: min(100%, calc(46dvh * 1.7778));
+            margin: 0 auto;
+            border: 0;
+            border-radius: 0;
+        }
+        .info { padding: 12px 14px 12px; }
+        .info h1 {
+            font-size: 1.05rem;
+            font-weight: 600;
+            line-height: 1.35;
+            word-break: break-word;
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
+        }
+        .info .meta { margin-top: 4px; color: var(--muted); font-size: .8rem; }
+        .info .status { min-height: 0; margin-top: 6px; font-size: .75rem; }
+        .info .status:empty { display: none; }
+
+        /* Scrollable feed */
+        .feed { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+        .feed-inner { max-width: 1400px; margin: 0 auto; padding: 14px 14px calc(28px + env(safe-area-inset-bottom, 0px)); }
+        .section-title { font-size: 1rem; font-weight: 600; margin: 2px 2px 12px; display: flex; align-items: baseline; gap: 8px; }
+        .section-title small { color: var(--muted); font-weight: 400; font-size: .8rem; }
+
+        .grid { display: grid; grid-template-columns: 1fr; gap: 18px 16px; }
+        @media (min-width: 640px) { .grid { grid-template-columns: repeat(2, 1fr); } }
+        @media (min-width: 1000px) { .grid { grid-template-columns: repeat(3, 1fr); gap: 24px 18px; } }
+        @media (min-width: 1400px) { .grid { grid-template-columns: repeat(4, 1fr); } }
+
+        /* Cards */
+        .card { display: flex; flex-direction: column; gap: 10px; cursor: pointer; outline: none; -webkit-tap-highlight-color: transparent; user-select: none; }
+        .card:active { opacity: .85; }
+        .thumb {
+            position: relative;
+            aspect-ratio: 16 / 9;
+            border-radius: 12px;
+            overflow: hidden;
+            background: #141428;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: box-shadow .15s;
+        }
+        .card:focus-visible .thumb { box-shadow: 0 0 0 2px var(--accent); }
+        .thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; transition: transform .25s; }
+        @media (hover: hover) { .card:hover .thumb img { transform: scale(1.04); } }
+        .thumb-fb {
+            width: 48px; height: 48px; border-radius: 50%;
+            background: var(--grad); color: #fff; font-size: 1.1rem;
+            display: flex; align-items: center; justify-content: center; padding-left: 3px;
+        }
+        .dur {
+            position: absolute; right: 8px; bottom: 8px; z-index: 1;
+            background: rgba(0, 0, 0, .82); color: #fff;
+            font-size: .74rem; font-weight: 600; line-height: 1.3;
+            padding: 2px 6px; border-radius: 6px;
+        }
+        .ci { min-width: 0; padding: 0 2px; }
+        .ci h3 {
+            font-size: .95rem; font-weight: 600; line-height: 1.38; color: var(--text);
+            word-break: break-word;
+            display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+        }
+        .ci p { margin-top: 4px; font-size: .78rem; color: var(--muted); }
+
+        /* Skeleton */
+        .sk .thumb, .sk .l1, .sk .l2 {
+            background: linear-gradient(90deg, #141428 25%, #1d1d38 50%, #141428 75%);
+            background-size: 200% 100%;
+            animation: shimmer 1.3s linear infinite;
+        }
+        .sk .l1, .sk .l2 { height: 12px; border-radius: 6px; margin: 4px 2px 0; }
+        .sk .l1 { width: 90%; }
+        .sk .l2 { width: 55%; }
+        @keyframes shimmer { to { background-position: -200% 0; } }
+
+        /* Empty / error states */
+        .state { text-align: center; color: var(--muted); padding: 56px 16px; font-size: .92rem; line-height: 1.6; }
+        .state strong { display: block; color: var(--text); font-size: 1.05rem; margin-bottom: 6px; }
+        .state button, .state a {
+            display: inline-block; margin-top: 16px; padding: 10px 20px; border: 0; border-radius: 999px;
+            background: var(--grad); color: #fff; font-size: .88rem; font-weight: 600; cursor: pointer; text-decoration: none;
+        }
+
+        /* ---------- Phones ---------- */
+        @media (max-width: 599px) {
+            .topbar { gap: 8px; padding: 0 8px; }
+            .topbar .logo-text { display: none; }
+            .topbar .logo-icon { margin-right: 0; }
+        }
+
+        /* ---------- Desktop watch layout: player left (fixed), list right (scrolls) ---------- */
+        @media (min-width: 1000px) {
+            .page.watching { flex-direction: row; gap: 24px; padding: 20px 24px 0; }
+            .page.watching .player-area { flex: 1 1 auto; min-width: 0; overflow-y: auto; border-bottom: 0; background: transparent; }
+            .page.watching .stage { background: transparent; }
+            .page.watching .stage .video-container {
+                width: min(100%, calc((100vh - var(--topbar-h) - 150px) * 1.7778));
+                width: min(100%, calc((100dvh - var(--topbar-h) - 150px) * 1.7778));
+                margin: 0;
+                border-radius: 14px;
+            }
+            .page.watching .info { padding: 14px 2px; }
+            .page.watching .info h1 { font-size: 1.25rem; }
+            .page.watching .feed { flex: 0 0 400px; }
+            .page.watching .feed-inner { padding: 0 6px 24px 0; }
+            .page.watching .grid { grid-template-columns: 1fr; gap: 12px; }
+            .page.watching .card { flex-direction: row; gap: 10px; }
+            .page.watching .thumb { width: 168px; flex: none; border-radius: 10px; }
+            .page.watching .ci { padding: 0; }
+            .page.watching .ci h3 { font-size: .9rem; }
+        }
+    </style>
+</head>
+<body>
+
+<header class="topbar">
+    <div class="header-left">
+        <button type="button" class="more-btn" id="moreMenuBtn" aria-label="Open menu">
+            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#f8fafc" stroke-width="2.2" stroke-linecap="round">
+                <line x1="3" y1="6" x2="21" y2="6" />
+                <line x1="3" y1="12" x2="21" y2="12" />
+                <line x1="3" y1="18" x2="21" y2="18" />
+            </svg>
+        </button>
+        <a href="/" class="logo" aria-label="YouTeraPlay home">
+            <span class="logo-icon">▶</span><span class="logo-text">YouTera<span>Play</span></span>
+        </a>
+    </div>
+
+    <form class="search" id="searchForm" role="search" autocomplete="off">
+        <input id="q" type="text" placeholder="Search public videos" aria-label="Search public videos" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false">
+        <button type="button" class="clear" id="clearBtn" aria-label="Clear search" hidden>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
+        </button>
+        <button type="submit" class="go" aria-label="Search">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7" /><line x1="21" y1="21" x2="16.65" y2="16.65" /></svg>
+        </button>
+    </form>
+    <div class="topbar-end"></div>
+</header>
+
+<div class="drawer-backdrop" id="drawerBackdrop"></div>
+
+<aside class="side-drawer" id="sideDrawer" aria-hidden="true">
+    <div>
+        <div class="drawer-top">
+            <a href="/" class="logo">
+                <span class="logo-icon">▶</span>
+                YouTera<span>Play</span>
+            </a>
+            <button type="button" class="drawer-close" id="drawerCloseBtn" aria-label="Close Menu">
+                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+                    <line x1="18" y1="6" x2="6" y2="18" />
+                    <line x1="6" y1="6" x2="18" y2="18" />
+                </svg>
+            </button>
+        </div>
+
+        <nav class="drawer-nav">
+            <div class="drawer-item" onclick="window.location.href='/'">
+                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+                    <polyline points="9 22 9 12 15 12 15 22" />
+                </svg>
+                <span>Home</span>
+            </div>
+
+            <div class="drawer-item active" onclick="window.location.href='/public'">
+                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="12" r="10" />
+                    <polygon points="10 8 16 12 10 16 10 8" />
+                </svg>
+                <span>Public Videos</span>
+            </div>
+
+            <div class="drawer-item">
+                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="16 18 22 12 16 6" />
+                    <polyline points="8 6 2 12 8 18" />
+                </svg>
+                <span>API</span>
+            </div>
+
+            <div class="drawer-item premium-item">
+                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#facc15" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M2 4l3 12h14l3-12-6 7-4-7-4 7-6-7z" />
+                    <line x1="5" y1="20" x2="19" y2="20" />
+                </svg>
+                <span>Buy Premium</span>
+            </div>
+        </nav>
+    </div>
+    <div class="drawer-footer" id="drawerFooter"></div>
+</aside>
+
+<div class="page" id="page">
+
+    <!-- Player + title: fixed at top, does not scroll (keeps the DOM IDs player.js expects) -->
+    <section class="player-area" id="playerBox" aria-label="Video player">
+        <div class="stage">
+            <div class="video-container" id="videoContainer">
+                <video id="videoPlayer" controls playsinline preload="metadata"></video>
+                <div class="player-placeholder" id="placeholder" style="display:none;"></div>
+                <div class="loading-overlay" id="loading">
+                    <div class="spinner"></div>
+                    <p>Preparing your video...</p>
+                </div>
+            </div>
+        </div>
+        <div class="info">
+            <h1 id="videoTitle">No video selected</h1>
+            <div class="meta" id="videoMeta"></div>
+            <div id="status" class="status"></div>
+        </div>
+        <input type="hidden" id="videoUrl">
+        <button type="button" id="playButton" style="display:none;" tabindex="-1" aria-hidden="true"></button>
+    </section>
+
+    <!-- Only this part scrolls -->
+    <main class="feed" id="feed">
+        <div class="feed-inner">
+            <h2 class="section-title" id="sectionTitle">Public videos <small id="countLabel"></small></h2>
+            <div class="grid" id="grid" aria-live="polite"></div>
+            <div class="state" id="state" hidden></div>
+        </div>
+    </main>
+</div>
+
+<script>
+(() => {
+    "use strict";
+    const $ = (id) => document.getElementById(id);
+    const page = $("page"), feed = $("feed"), grid = $("grid"), stateBox = $("state");
+    const searchForm = $("searchForm"), qInput = $("q"), clearBtn = $("clearBtn");
+    const sectionTitle = $("sectionTitle"), countLabel = $("countLabel");
+
+    /* ---------- Drawer ---------- */
+    const sideDrawer = $("sideDrawer"), backdrop = $("drawerBackdrop");
+    function openDrawer() { sideDrawer.classList.add("open"); backdrop.classList.add("open"); sideDrawer.setAttribute("aria-hidden", "false"); }
+    function closeDrawer() { sideDrawer.classList.remove("open"); backdrop.classList.remove("open"); sideDrawer.setAttribute("aria-hidden", "true"); }
+    $("moreMenuBtn").addEventListener("click", openDrawer);
+    $("drawerCloseBtn").addEventListener("click", closeDrawer);
+    backdrop.addEventListener("click", closeDrawer);
+
+    /* ---------- State ---------- */
+    let videos = [];
+    let current = null;      // surl of the video being played
+    let query = "";
+    let status = "loading";  // loading | ready | error
+
+    /* ---------- Helpers ---------- */
+    const el = (tag, cls, text) => {
+        const n = document.createElement(tag);
+        if (cls) n.className = cls;
+        if (text != null) n.textContent = text;
+        return n;
+    };
+    const compact = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
+
+    function fmtDuration(s) {
+        if (!s || s <= 0) return "";
+        const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = Math.floor(s % 60);
+        const mm = h > 0 ? String(m).padStart(2, "0") : String(m);
+        return (h > 0 ? h + ":" : "") + mm + ":" + String(sec).padStart(2, "0");
+    }
+    const fmtViews = (n) => { n = Number(n) || 0; return `${compact.format(n)} ${n === 1 ? "view" : "views"}`; };
+    const fmtSize = (mb) => {
+        mb = Number(mb) || 0;
+        if (mb <= 0) return "";
+        return mb >= 1024 ? (mb / 1024).toFixed(2) + " GB" : Math.round(mb) + " MB";
+    };
+    // "Jack_the_Giant_Slayer_[Hindi]_480P.mp4" -> "Jack the Giant Slayer [Hindi] 480P"
+    function cleanTitle(raw) {
+        let t = String(raw || "").trim().replace(/\.(mp4|mkv|avi|mov|webm|m4v|ts|flv|wmv|3gp)$/i, "").replace(/_+/g, " ");
+        if (!/\s/.test(t)) t = t.replace(/\./g, " ");
+        t = t.replace(/\s+/g, " ").trim();
+        return t || "Untitled video";
+    }
+    const metaText = (v) => [fmtViews(v.views), fmtSize(v.size_mb)].filter(Boolean).join(" · ");
+
+    /* ---------- Rendering ---------- */
+    function buildCard(v) {
+        const card = el("article", "card");
+        card.tabIndex = 0;
+        card.setAttribute("role", "button");
+        card.dataset.surl = v.surl;
+        card.setAttribute("aria-label", "Play " + cleanTitle(v.title));
+
+        const thumb = el("div", "thumb");
+        thumb.append(el("div", "thumb-fb", "▶"));
+        if (v.thumbnail_url && /^https?:\/\//i.test(v.thumbnail_url)) {
+            const img = new Image();
+            img.alt = "";
+            img.loading = "lazy";
+            img.decoding = "async";
+            img.onerror = () => img.remove();
+            img.src = v.thumbnail_url;
+            thumb.append(img);
+        }
+        const d = fmtDuration(v.duration_s);
+        if (d) thumb.append(el("span", "dur", d));
+
+        const info = el("div", "ci");
+        info.append(el("h3", "", cleanTitle(v.title)), el("p", "", metaText(v)));
+        card.append(thumb, info);
+        return card;
+    }
+
+    function showSkeleton() {
+        grid.replaceChildren(...Array.from({ length: 6 }, () => {
+            const c = el("div", "card sk");
+            c.append(el("div", "thumb"), el("div", "l1"), el("div", "l2"));
+            return c;
+        }));
+        stateBox.hidden = true;
+        countLabel.textContent = "";
+    }
+
+    function showState(title, text, actionLabel, action) {
+        grid.replaceChildren();
+        stateBox.replaceChildren(el("strong", "", title), document.createTextNode(text || ""));
+        if (actionLabel) {
+            const b = el(typeof action === "string" ? "a" : "button", "", actionLabel);
+            if (typeof action === "string") b.href = action; else { b.type = "button"; b.addEventListener("click", action); }
+            stateBox.append(document.createElement("br"), b);
+        }
+        stateBox.hidden = false;
+    }
+
+    function visibleVideos() {
+        const tokens = query.toLowerCase().split(/\s+/).filter(Boolean);
+        return videos.filter((v) => v.surl !== current && tokens.every((t) => (v.title + " " + cleanTitle(v.title)).toLowerCase().includes(t)));
+    }
+
+    function render() {
+        sectionTitle.firstChild.nodeValue = query ? "Search results " : (current ? "Up next " : "Public videos ");
+        if (status === "loading") return showSkeleton();
+        if (status === "error") {
+            countLabel.textContent = "";
+            return showState("Couldn't load videos", "Check your connection and try again.", "Retry", load);
+        }
+        const list = visibleVideos();
+        if (!list.length) {
+            countLabel.textContent = "";
+            if (query) return showState("No results", `Nothing matched “${query}”.`, "Clear search", clearSearch);
+            if (!videos.length) return showState("No public videos yet", "Play a TeraBox link from Home to get started.", "Go to Home", "/");
+            return showState("No more videos", "You've seen everything for now.");
+        }
+        stateBox.hidden = true;
+        countLabel.textContent = list.length + (list.length === 1 ? " video" : " videos");
+        grid.replaceChildren(...list.map(buildCard));
+    }
+
+    /* ---------- Keep the real title; player.js would replace it with the URL's file name ---------- */
+    const titleEl = $("videoTitle"), statusEl = $("status");
+    let lockedTitle = "";
+    new MutationObserver(() => {
+        if (lockedTitle && titleEl.textContent !== lockedTitle) titleEl.textContent = lockedTitle;
+    }).observe(titleEl, { childList: true, characterData: true, subtree: true });
+
+    // Show only errors under the title; hide routine messages like "Video is ready to play."
+    new MutationObserver(() => {
+        const isError = statusEl.style.color === "rgb(251, 113, 133)";
+        statusEl.hidden = !(isError && statusEl.textContent.trim());
+    }).observe(statusEl, { childList: true, characterData: true, subtree: true });
+    statusEl.hidden = true;
+
+    /* ---------- Playback (drives the existing player.js via its hidden controls) ---------- */
+    let savedScroll = 0;   // feed position to restore when the player is closed with Back
+    function play(v, fromHistory) {
+        const wasWatching = page.classList.contains("watching");
+        if (!wasWatching) savedScroll = feed.scrollTop;
+        current = v.surl;
+        page.classList.add("watching");
+        lockedTitle = cleanTitle(v.title);
+        titleEl.textContent = lockedTitle;
+        $("videoMeta").textContent = metaText(v);
+        statusEl.hidden = true;
+        document.title = lockedTitle + " - YouTeraPlay";
+        // qualities known for cached videos -> player.js builds the settings (quality) menu from them
+        window.ytpPreset = (v.cached_12h && v.play_url) ? { qualities: v.qualities || {}, quality: v.quality } : null;
+        $("videoUrl").value = (v.cached_12h && v.play_url) ? v.play_url : v.share_url;
+        $("playButton").click();
+        render();
+        feed.scrollTop = 0;
+        if (!fromHistory) {
+            // First video adds one history entry (so Back closes the player); switching videos just updates it.
+            const st = { watch: v.surl }, url = "?v=" + encodeURIComponent(v.surl);
+            try { wasWatching ? history.replaceState(st, "", url) : history.pushState(st, "", url); } catch (_) { }
+        }
+    }
+
+    // Back from the player -> return to the normal public videos list, exactly as it was
+    function closeWatch() {
+        if (!page.classList.contains("watching")) return;
+        try { if (typeof exitFs === "function") exitFs(); } catch (_) { }
+        try { if (typeof stopPlayer === "function") stopPlayer(); } catch (_) { }
+        try { if (typeof setLoading === "function") setLoading(false); } catch (_) { }
+        page.classList.remove("watching");
+        current = null;
+        lockedTitle = "";
+        titleEl.textContent = "No video selected";
+        $("videoMeta").textContent = "";
+        statusEl.hidden = true;
+        document.title = "Public Videos - YouTeraPlay";
+        render();
+        feed.scrollTop = savedScroll;
+    }
+    window.addEventListener("popstate", (e) => {
+        const wanted = e.state && e.state.watch;
+        if (!wanted) return closeWatch();
+        const v = byId(wanted);
+        if (v && v.surl !== current) play(v, true);
+    });
+
+    const byId = (surl) => videos.find((v) => v.surl === surl);
+    grid.addEventListener("click", (e) => {
+        const card = e.target.closest(".card[data-surl]");
+        const v = card && byId(card.dataset.surl);
+        if (v) play(v);
+    });
+    grid.addEventListener("keydown", (e) => {
+        if (e.key !== "Enter" && e.key !== " ") return;
+        const card = e.target.closest(".card[data-surl]");
+        const v = card && byId(card.dataset.surl);
+        if (v) { e.preventDefault(); play(v); }
+    });
+
+    /* ---------- Search ---------- */
+    let timer = null;
+    function applyQuery(value) {
+        query = value.trim();
+        clearBtn.hidden = !qInput.value;
+        if (status === "ready") { render(); feed.scrollTop = 0; }
+    }
+    function clearSearch() { qInput.value = ""; applyQuery(""); qInput.focus(); }
+    qInput.addEventListener("input", () => {
+        clearBtn.hidden = !qInput.value;
+        clearTimeout(timer);
+        timer = setTimeout(() => applyQuery(qInput.value), 120);
+    });
+    qInput.addEventListener("keydown", (e) => { if (e.key === "Escape") clearSearch(); });
+    clearBtn.addEventListener("click", clearSearch);
+    searchForm.addEventListener("submit", (e) => {
+        e.preventDefault();
+        clearTimeout(timer);
+        applyQuery(qInput.value);
+        qInput.blur();   // closes the mobile keyboard
+    });
+    // Mobile: when the on-screen keyboard is dismissed, drop focus so the caret and focus ring go away
+    const vv = window.visualViewport;
+    if (vv) {
+        let baseH = vv.height, kbShown = false;
+        vv.addEventListener("resize", () => {
+            if (document.activeElement !== qInput) { baseH = vv.height; kbShown = false; return; }
+            if (vv.height < baseH - 120) kbShown = true;
+            else if (kbShown) { kbShown = false; qInput.blur(); }
+        });
+        qInput.addEventListener("focus", () => { baseH = Math.max(baseH, vv.height); kbShown = false; });
+    }
+    // Tapping anywhere outside the search box also leaves it
+    document.addEventListener("pointerdown", (e) => {
+        if (document.activeElement === qInput && !searchForm.contains(e.target)) qInput.blur();
+    }, true);
+
+    document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") closeDrawer();
+        if (e.key === "/" && !/^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName)) { e.preventDefault(); qInput.focus(); }
+    });
+
+    /* ---------- Data ---------- */
+    async function load() {
+        status = "loading";
+        render();
+        try {
+            const res = await fetch("/api/public", { headers: { Accept: "application/json" } });
+            if (!res.ok) throw new Error("HTTP " + res.status);
+            const data = await res.json();
+            if (!data.ok) throw new Error("API error");
+            videos = Array.isArray(data.videos) ? data.videos : [];
+            status = "ready";
+        } catch (_) {
+            status = "error";
+        }
+        render();
+        if (status === "ready" && !current) {
+            const wanted = new URLSearchParams(location.search).get("v");
+            const v = wanted && byId(wanted);
+            if (v) {
+                try { history.replaceState(null, "", location.pathname); } catch (_) { }
+                play(v);
+            }
+        }
+    }
+    load();
+})();
+</script>
+
+<script src="/static/player.js"></script>
+</body>
+</html>
