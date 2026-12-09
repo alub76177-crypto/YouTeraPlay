@@ -54,6 +54,7 @@
     setError("");
   }
 
+  window.openAuthModal = openModal;
   function renderAuthState(user) {
     if (user && user.username) {
       authBtn.style.display = "none";
@@ -67,6 +68,7 @@
       avatarMenu.classList.remove("open");
       authBtn.style.display = "inline-flex";
     }
+    if (window.YTPQuota && typeof window.YTPQuota.refreshStatus === "function") window.YTPQuota.refreshStatus();
   }
 
   function getSavedUser() {

@@ -16,6 +16,7 @@ const pageRoutes = require("./routes/pages");
 const catalogRoutes = require("./routes/catalogRoutes");
 const streamRoutes = require("./routes/streamRoutes");
 const authRoutes = require("./routes/authRoutes");
+const quotaRoutes = require("./routes/quotaRoutes");
 
 const app = express();
 app.use(cors());
@@ -38,6 +39,7 @@ app.use("/static", express.static(path.join(__dirname, "static")));
 app.use("/", pageRoutes);
 app.use("/", catalogRoutes);
 app.use("/", authRoutes);
+app.use("/", quotaRoutes);
 app.use("/", streamRoutes);
 
 // Auto-Cleanup Expired Videos Every 10 Minutes

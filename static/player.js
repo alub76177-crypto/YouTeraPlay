@@ -12,8 +12,8 @@ const CONFIG = {
     timeout: 20000,                     // ms to wait for a source to become ready
     skipStep: 10,                       // seconds per extra tap
     swipeSeekSpan: 90,                  // full-width swipe = 90 sec
-    brightnessMin: 0.2,
-    brightnessMax: 1.8,
+    brightnessMin: 0,
+    brightnessMax: 1,
     volumeMax: 2,                       // 2 = up to 200% (boost above 100% uses Web Audio)
     controlsHide: 4000,                 // controls auto-hide after 4 sec of no activity
     speeds: [0.5, 0.75, 1, 1.25, 1.5, 2],
@@ -43,6 +43,8 @@ let vLevel = 1;   // current volume level 0..CONFIG.volumeMax (declared early: t
 let dash = null;
 let iframeEl = null;
 let session = 0;                                     // cancels stale async work
+let currentSurl = "";
+let countedSession = -1;
 
 /* ---- Quality (1080 / 720 / 480 / 360) ---- */
 const QUALS = ["1080", "720", "480", "360"];
@@ -335,6 +337,9 @@ function playEngine(url, kind, token) {
 }
 
 async function autoplay() {
+    brightness = 0.5;
+    applyBrightness();
+    if (input && input.type !== "hidden") input.value = "";
     try {
         await video.play();
     } catch {
@@ -407,7 +412,20 @@ function showOpenExternal(url, message) {
 /* =========================================================
    Main flow
    ========================================================= */
+function scrollToPlayerFrame() {
+    const inputBox = document.querySelector(".input-box");
+    const header = document.querySelector("header");
+    if (!inputBox) return;
+    const headerH = header ? header.getBoundingClientRect().height : 56;
+    const top = window.scrollY + inputBox.getBoundingClientRect().top - headerH - 12;
+    window.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+}
+
 async function startPlayer() {
+    scrollToPlayerFrame();
+    if (window.YTPQuota && !(await window.YTPQuota.canPlay())) {
+        return;
+    }
     const url = input.value.trim();
 
     if (!url) return setStatus("Please paste a video link first.", true);
@@ -451,7 +469,7 @@ async function startPlayer() {
         try {
             const response = await fetch(CONFIG.createEndpoint, {
                 method: "POST",
-                headers: { "Content-Type": "application/json" },
+                headers: window.YTPQuota ? window.YTPQuota.authHeaders({ "Content-Type": "application/json" }) : { "Content-Type": "application/json" },
                 body: JSON.stringify({ url })
             });
             const data = await response.json().catch(() => ({}));
@@ -517,8 +535,9 @@ async function startPlayer() {
    ========================================================= */
 const css = document.createElement("style");
 css.textContent = `
-.pg-layer{position:absolute;inset:0;z-index:5;touch-action:none;
+.pg-layer{position:absolute;inset:0;z-index:5;pointer-events:none;touch-action:auto;
   user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
+.pg-layer.is-active{pointer-events:auto;touch-action:none}
 .pg-hud{position:absolute;top:14%;left:50%;transform:translateX(-50%);min-width:150px;padding:10px 16px;
   border-radius:14px;background:rgba(0,0,0,.65);color:#fff;font:600 15px system-ui,sans-serif;
   text-align:center;opacity:0;pointer-events:none;transition:opacity .15s;z-index:6;backdrop-filter:blur(6px)}
@@ -640,6 +659,8 @@ ui.innerHTML = `
   </div>`;
 
 host.append(layer, hud, skipL, skipR, ui);
+["loadstart", "loadedmetadata", "emptied"].forEach(ev => video.addEventListener(ev, hasLoadedMedia));
+new MutationObserver(hasLoadedMedia).observe(video, { attributes: true, attributeFilter: ["src"] });
 
 const $ = s => ui.querySelector(s);
 const uiSpeed = $('[data-act="speed"]'), uiPip = $('[data-act="pip"]');
@@ -657,7 +678,13 @@ function armHide() {
     clearTimeout(uiTimer);
     uiTimer = setTimeout(hideUI, CONFIG.controlsHide);
 }
+function hasLoadedMedia() {
+    const active = !iframeEl && Boolean(video.currentSrc || video.getAttribute("src"));
+    if (typeof layer !== "undefined" && layer) layer.classList.toggle("is-active", active);
+    return active;
+}
 function showUI() {
+    if (!hasLoadedMedia()) return;
     uiVisible = true;
     ui.classList.add("show");
     armHide();
@@ -668,7 +695,7 @@ function hideUI() {
     ui.classList.remove("show");
     clearTimeout(uiTimer);
 }
-function toggleUI() { uiVisible ? hideUI() : showUI(); }
+function toggleUI() { if (!hasLoadedMedia()) return; uiVisible ? hideUI() : showUI(); }
 
 // any interaction with controls restarts the 4s timer
 ui.addEventListener("pointerdown", () => { if (uiVisible) armHide(); });
@@ -925,8 +952,11 @@ function showHud(icon, text, ratio, color) {
 function hideHud() { clearTimeout(hudTimer); hudTimer = setTimeout(() => hud.classList.remove("show"), 250); }
 
 /* ---- Volume & brightness ---- */
-let brightness = clamp(store.get("pg_brightness", 1), CONFIG.brightnessMin, CONFIG.brightnessMax);
-function applyBrightness() { video.style.filter = `brightness(${brightness})`; }
+let brightness = 0.5;
+function applyBrightness() {
+    const cssVal = (0.4 + brightness * 2.0).toFixed(2);
+    video.style.filter = `brightness(${cssVal})`;
+}
 applyBrightness();
 /* Volume: 0-100% = normal element volume, 100-200% = Web Audio gain (+ soft limiter).
    Boost is only enabled for MSE/blob and same-origin sources; routing a cross-origin
@@ -1042,6 +1072,7 @@ function handleTap(zone, pointerType) {
 let g = null;
 
 layer.addEventListener("pointerdown", e => {
+    if (!hasLoadedMedia()) return;
     if (e.pointerType === "mouse" && e.button !== 0) return;
     if (qMenuOpen) { closeQMenu(); return; }          // tap outside the menu just closes it
     const r = layer.getBoundingClientRect();
@@ -1097,13 +1128,14 @@ layer.addEventListener("contextmenu", e => e.preventDefault());
 
 /* Mouse wheel = volume (desktop) */
 layer.addEventListener("wheel", e => {
+    if (!hasLoadedMedia()) return;
     e.preventDefault();
     setVolume(curLevel() + (e.deltaY < 0 ? 0.05 : -0.05));
 }, { passive: false });
 
 /* ---- Keyboard shortcuts ---- */
 document.addEventListener("keydown", e => {
-    if (e.target === input || e.target.isContentEditable) return;
+    if (e.target === input || e.target.isContentEditable || !hasLoadedMedia()) return;
     switch (e.key) {
         case "ArrowRight": seekTo(video.currentTime + 10); showHud(ICONS.forward, "+10s"); break;
         case "ArrowLeft": seekTo(video.currentTime - 10); showHud(ICONS.rewind, "-10s"); break;
@@ -1121,6 +1153,12 @@ document.addEventListener("keydown", e => {
 /* ---- Events ---- */
 video.addEventListener("waiting", () => { if (!iframeEl) loading.style.display = "flex"; });
 ["playing", "canplay"].forEach(ev => video.addEventListener(ev, () => { loading.style.display = "none"; }));
+video.addEventListener("playing", () => {
+    if (countedSession !== session && window.YTPQuota) {
+        countedSession = session;
+        window.YTPQuota.recordSuccess(currentSurl);
+    }
+});
 
 playButton.addEventListener("click", startPlayer);
 input.addEventListener("keydown", e => { if (e.key === "Enter") startPlayer(); });

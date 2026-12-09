@@ -11,6 +11,7 @@ const {
   signWorkerUrl
 } = require("../utils/helpers");
 const { resolveShare, resolveDlink } = require("../services/terabox");
+const { getQuotaState } = require("../services/quotaService");
 const { fetchAllPlaylists } = require("../services/streamResolver");
 
 const router = express.Router();
@@ -32,6 +33,21 @@ async function handleCreate(req, res) {
   }
   if (qPref && !["1080", "720", "480", "360"].includes(qPref)) {
     return res.status(400).json({ ok: false, error: "Supported quality: 1080, 720, 480, 360" });
+  }
+
+  const quota = await getQuotaState(req);
+  if (quota.exceeded) {
+    return res.status(429).json({
+      ok: false,
+      code: "QUOTA_EXCEEDED",
+      role: quota.role,
+      used: quota.used,
+      limit: quota.limit,
+      reset_in_seconds: quota.reset_in_seconds,
+      error: quota.role === "guest"
+        ? "Guest limit reached. Please login for unlimited access."
+        : "Too many requests, please try again later."
+    });
   }
 
   const base = baseUrlOf(req);

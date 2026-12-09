@@ -3,6 +3,7 @@ const { pool } = require("../db/pool");
 const { cookieHeader } = require("../config/env");
 const { logLine, validShareUrl, baseUrlOf } = require("../utils/helpers");
 const { resolveShare } = require("../services/terabox");
+const { getQuotaState } = require("../services/quotaService");
 
 const router = express.Router();
 
@@ -49,6 +50,20 @@ router.get("/api/public", async (req, res) => {
 });
 
 router.get("/files", async (req, res) => {
+  const quota = await getQuotaState(req);
+  if (quota.exceeded) {
+    return res.status(429).json({
+      ok: false,
+      code: "QUOTA_EXCEEDED",
+      role: quota.role,
+      used: quota.used,
+      limit: quota.limit,
+      reset_in_seconds: quota.reset_in_seconds,
+      error: quota.role === "guest"
+        ? "Guest limit reached. Please login for unlimited access."
+        : "Too many requests, please try again later."
+    });
+  }
   const url = (req.query.url || "").trim();
   if (!url || !validShareUrl(url)) {
     return res.status(400).json({ ok: false, error: "Invalid TeraBox URL" });
