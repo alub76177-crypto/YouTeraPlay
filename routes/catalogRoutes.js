@@ -6,13 +6,14 @@ const { resolveShare } = require("../services/terabox");
 
 const router = express.Router();
 
-router.get("/api/trending", async (req, res) => {
+router.get("/api/public", async (req, res) => {
   try {
     const base = baseUrlOf(req);
     const { rows } = await pool.query(`
       SELECT t.surl, t.share_url, t.title, t.thumbnail_url, t.size_mb,
              t.duration_s, t.views, t.created_at,
              v.token AS active_token, v.default_quality,
+             v.url_1080, v.url_720, v.url_480, v.url_360,
              EXTRACT(EPOCH FROM (v.expires_at - NOW()))::INT AS rem_seconds
       FROM thumbnails t
       LEFT JOIN videos v ON t.surl = v.surl AND v.expires_at > NOW()
@@ -33,14 +34,17 @@ router.get("/api/trending", async (req, res) => {
         cached_12h: hasActive,
         play_url: hasActive ? `${base}/fast_stream?token=${r.active_token}.m3u8` : "",
         quality: r.default_quality || "M3U8_AUTO_480",
+        qualities: hasActive
+          ? { "1080": r.url_1080 || "", "720": r.url_720 || "", "480": r.url_480 || "", "360": r.url_360 || "" }
+          : {},
         expires_in_seconds: Math.max(0, r.rem_seconds || 0)
       };
     });
 
     res.json({ ok: true, count: videos.length, videos });
   } catch (e) {
-    logLine(`TRENDING error: ${e.message}`);
-    res.status(500).json({ ok: false, error: "Unable to load trending videos" });
+    logLine(`PUBLIC error: ${e.message}`);
+    res.status(500).json({ ok: false, error: "Unable to load public videos" });
   }
 });
 
