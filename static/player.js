@@ -176,7 +176,7 @@ function detectType(raw) {
         return { kind: "native" };
 
     // Share pages that need backend resolving
-    if (/(terabox|teraboxurl|1024tera|teraboxapp|4funbox|mirrobox|nephobox|momerybox|tibibox|freeterabox|teraboxlink)/i.test(host_))
+    if (/(terabox|teraboxurl|1024tera|terasharefile.com|teraboxapp|4funbox|mirrobox|nephobox|momerybox|tibibox|freeterabox|teraboxlink)/i.test(host_))
         return { kind: "resolve" };
 
     return { kind: "unknown" };
