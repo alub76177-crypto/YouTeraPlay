@@ -11,7 +11,7 @@ router.get("/", (req, res) => {
 });
 
 router.get(["/public", "/public/"], (req, res) => {
-  res.sendFile(path.join(staticDir, "trending.html"));
+  res.sendFile(path.join(staticDir, "public.html"));
 });
 
 // Old URL -> new URL (keeps old bookmarks/links working, incl. ?v=...)
