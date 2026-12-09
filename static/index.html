@@ -570,14 +570,9 @@
     function closeDrawer() { sideDrawer.classList.remove("open"); backdrop.classList.remove("open"); }
     closeBtn.addEventListener("click", closeDrawer);
     backdrop.addEventListener("click", closeDrawer);
-    const appearanceBtn = document.getElementById("appearanceToggleBtn");
-    if (appearanceBtn) {
-        appearanceBtn.addEventListener("click", () => {
-            const isDark = appearanceBtn.classList.toggle("is-dark");
-            appearanceBtn.setAttribute("aria-pressed", String(isDark));
-        });
-    }
-</script>
+    </script>
+
+<script src="/static/theme.js"></script>
 
 <script src="/static/auth.js"></script>
 <script src="/static/player.js"></script>

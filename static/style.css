@@ -309,3 +309,165 @@ footer {
         border-radius: 10px;
     }
 }
+/* ================= GLOBAL LIGHT THEME ================= */
+body.light-theme {
+    background: #f4f6fb;
+    color: #0f172a;
+}
+
+body.light-theme .header,
+body.light-theme .topbar {
+    background: rgba(255, 255, 255, 0.94) !important;
+    border-bottom: 1px solid #e2e8f0 !important;
+}
+
+body.light-theme .logo {
+    color: #0f172a !important;
+}
+
+body.light-theme .more-btn {
+    background: #f1f5f9 !important;
+    border-color: #cbd5e1 !important;
+}
+body.light-theme .more-btn:hover {
+    background: #e2e8f0 !important;
+}
+body.light-theme .more-btn svg {
+    stroke: #0f172a !important;
+}
+
+/* Side Drawer in Light Mode */
+body.light-theme .side-drawer {
+    background: #ffffff !important;
+    border-right: 1px solid #e2e8f0 !important;
+    box-shadow: 12px 0 35px rgba(15, 23, 42, 0.14) !important;
+}
+body.light-theme .drawer-top,
+body.light-theme .appearance-row {
+    border-bottom-color: #e2e8f0 !important;
+    color: #1e293b !important;
+}
+body.light-theme .drawer-close {
+    background: #f1f5f9 !important;
+    border-color: #cbd5e1 !important;
+    color: #334155 !important;
+}
+body.light-theme .drawer-item {
+    color: #334155 !important;
+}
+body.light-theme .drawer-item:hover {
+    background: #f1f5f9 !important;
+    color: #0f172a !important;
+}
+body.light-theme .drawer-item.active {
+    background: linear-gradient(135deg, rgba(236, 72, 153, 0.12), rgba(124, 58, 237, 0.14)) !important;
+    border-color: rgba(124, 58, 237, 0.35) !important;
+    color: #6d28d9 !important;
+}
+body.light-theme .drawer-item.active svg {
+    stroke: #7c3aed !important;
+}
+body.light-theme .drawer-item.premium-item {
+    background: #fefce8 !important;
+    border-color: #fde047 !important;
+    color: #b45309 !important;
+}
+body.light-theme .drawer-item.premium-item svg {
+    stroke: #d97706 !important;
+}
+
+/* Home Page Hero, Input & Player Info */
+body.light-theme .badge {
+    background: #ede9fe;
+    border-color: #c4b5fd;
+    color: #6d28d9;
+}
+body.light-theme .hero > p,
+body.light-theme .status,
+body.light-theme .video-info p,
+body.light-theme .player-placeholder p {
+    color: #475569;
+}
+body.light-theme .input-box {
+    background: #ffffff;
+    border-color: #cbd5e1;
+    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
+}
+body.light-theme .input-box input {
+    color: #0f172a;
+}
+body.light-theme .input-box input::placeholder {
+    color: #94a3b8;
+}
+body.light-theme .player-placeholder {
+    background: #e2e8f0;
+    color: #0f172a;
+}
+body.light-theme .play-icon {
+    color: #ffffff;
+}
+body.light-theme .live-badge {
+    background: #dcfce7;
+    color: #15803d;
+}
+body.light-theme .video-container {
+    border-color: #cbd5e1;
+}
+
+/* Auth Modal & Avatar Dropdown in Light Mode */
+body.light-theme .auth-modal-card,
+body.light-theme .avatar-dropdown {
+    background: #ffffff !important;
+    border-color: #cbd5e1 !important;
+    box-shadow: 0 20px 45px rgba(15, 23, 42, 0.18) !important;
+}
+body.light-theme .auth-modal-top h3,
+body.light-theme .avatar-user-info strong {
+    color: #0f172a !important;
+}
+body.light-theme .avatar-user-info {
+    border-bottom-color: #e2e8f0 !important;
+}
+body.light-theme .avatar-user-info span {
+    color: #64748b !important;
+}
+body.light-theme .auth-modal-close {
+    background: #f1f5f9 !important;
+    border-color: #cbd5e1 !important;
+    color: #334155 !important;
+}
+body.light-theme .auth-tabs {
+    background: #f1f5f9 !important;
+    border-color: #e2e8f0 !important;
+}
+body.light-theme .auth-tab {
+    color: #475569 !important;
+}
+body.light-theme .auth-tab.active {
+    background: #2563eb !important;
+    color: #ffffff !important;
+}
+body.light-theme .auth-form input {
+    background: #f8fafc !important;
+    border-color: #cbd5e1 !important;
+    color: #0f172a !important;
+}
+body.light-theme .logout-btn {
+    background: #fee2e2 !important;
+    border-color: #fca5a5 !important;
+    color: #b91c1c !important;
+}
+
+/* Disclaimer & Footer in Light Mode */
+body.light-theme main > div[style*="background:#131324"] {
+    background: #ffffff !important;
+    border-color: #e2e8f0 !important;
+    color: #475569 !important;
+}
+body.light-theme main > div[style*="background:#131324"] strong {
+    color: #0f172a !important;
+}
+body.light-theme footer {
+    border-top-color: #e2e8f0;
+    color: #64748b;
+}
