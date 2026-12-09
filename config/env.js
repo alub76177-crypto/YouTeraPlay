@@ -24,6 +24,7 @@ const ALLOWED_DOMAINS = [
   "terabox.com",
   "teraboxurl.com", 
   "terabox.app",
+  "terasharefile.com", 
   "1024terabox.com",
   "1024tera.com",
   "4funbox.com",
