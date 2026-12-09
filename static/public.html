@@ -682,7 +682,7 @@
             return showState("No more videos", "You've seen everything for now.");
         }
         stateBox.hidden = true;
-        countLabel.textContent = list.length + (list.length === 1 ? " video" : " videos");
+        countLabel.textContent = "";
         grid.replaceChildren(...list.map(buildCard));
     }
 
@@ -813,6 +813,10 @@
             const data = await res.json();
             if (!data.ok) throw new Error("API error");
             videos = Array.isArray(data.videos) ? data.videos : [];
+            for (let i = videos.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [videos[i], videos[j]] = [videos[j], videos[i]];
+            }
             idfCache = null;
             status = "ready";
         } catch (_) {
