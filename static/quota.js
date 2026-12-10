@@ -270,6 +270,7 @@
       const r = await fetch("/api/quota/status", { headers: authHeaders() });
       const data = await r.json();
       if (data && data.ok) {
+        if (clean) lastRecordedSurl = clean;
         state = data;
         renderGuestCard();
       }
@@ -286,7 +287,11 @@
     return true;
   }
 
+  let lastRecordedSurl = "";
+
   async function recordSuccess(surl) {
+    const clean = String(surl || "").trim();
+    if (clean && clean === lastRecordedSurl && state.used > 0) return;
     try {
       const r = await fetch("/api/quota/record", {
         method: "POST",

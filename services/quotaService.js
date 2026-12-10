@@ -140,9 +140,18 @@ async function getQuotaState(req) {
 async function recordSuccessfulPlay(req, surl = "") {
   await ensureQuotaTable();
   const id = getIdentity(req);
+  const cleanSurl = String(surl || "").trim().slice(0, 120);
   const current = await getQuotaState(req);
   if (current.exceeded) {
     return current;
+  }
+
+  // Do not double-count quota on quality switch or replay of the same video
+  if (cleanSurl && current.used > 0) {
+    const prev = await pool.query("SELECT last_surl FROM play_quotas WHERE quota_key = $1", [id.key]);
+    if (prev.rows.length && prev.rows[0].last_surl === cleanSurl) {
+      return current;
+    }
   }
 
   const nextUsed = current.used + 1;
