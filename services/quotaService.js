@@ -4,7 +4,7 @@ const { SIGN_SECRET } = require("../config/env");
 
 const GUEST_LIMIT = 10;
 const USER_LIMIT = 35;
-const WINDOW_SECONDS = 6 * 3600; // 6 hours after limit is reached
+const WINDOW_SECONDS = 6 * 3600; // 6 hours from first play in window
 
 let tableReady = false;
 
@@ -87,9 +87,10 @@ async function getQuotaState(req) {
   const row = rows[0];
   const used = Math.max(0, row.used_count || 0);
 
-  // Countdown runs ONLY after limit is reached
-  if (used >= id.limit) {
+  if (used > 0) {
     const elapsed = Math.max(0, row.elapsed_s || 0);
+
+    // Refill quota to full once 6 hours have passed since the 1st play
     if (row.elapsed_s !== null && elapsed >= WINDOW_SECONDS) {
       await pool.query(
         "UPDATE play_quotas SET used_count = 0, window_started_at = NULL, last_surl = '' WHERE quota_key = $1",
@@ -105,33 +106,35 @@ async function getQuotaState(req) {
       };
     }
 
+    // Backfill window start if missing on an active window
     if (row.elapsed_s === null) {
       await pool.query("UPDATE play_quotas SET window_started_at = NOW() WHERE quota_key = $1", [id.key]);
       return {
         role: id.role,
         used,
         limit: id.limit,
-        remaining: 0,
-        exceeded: true,
+        remaining: Math.max(0, id.limit - used),
+        exceeded: used >= id.limit,
         reset_in_seconds: WINDOW_SECONDS
       };
     }
 
+    const remSec = Math.max(0, WINDOW_SECONDS - elapsed);
     return {
       role: id.role,
       used,
       limit: id.limit,
-      remaining: 0,
-      exceeded: true,
-      reset_in_seconds: Math.max(0, WINDOW_SECONDS - elapsed)
+      remaining: Math.max(0, id.limit - used),
+      exceeded: used >= id.limit,
+      reset_in_seconds: remSec
     };
   }
 
   return {
     role: id.role,
-    used,
+    used: 0,
     limit: id.limit,
-    remaining: Math.max(0, id.limit - used),
+    remaining: id.limit,
     exceeded: false,
     reset_in_seconds: 0
   };
@@ -155,31 +158,36 @@ async function recordSuccessfulPlay(req, surl = "") {
   }
 
   const nextUsed = current.used + 1;
+  const isFirstPlay = current.used === 0;
   const hitLimitNow = nextUsed >= id.limit;
 
   await pool.query(
     `INSERT INTO play_quotas (quota_key, role, used_count, window_started_at, last_surl)
-     VALUES ($1, $2, 1, $3, $4)
+     VALUES ($1, $2, 1, NOW(), $3)
      ON CONFLICT (quota_key) DO UPDATE SET
-       used_count = $5,
-       window_started_at = $3,
-       last_surl = $4`,
+       used_count = $4,
+       window_started_at = CASE
+         WHEN play_quotas.window_started_at IS NULL OR $5 THEN NOW()
+         ELSE play_quotas.window_started_at
+       END,
+       last_surl = $3`,
     [
       id.key,
       id.role,
-      hitLimitNow ? new Date() : null,
-      String(surl || "").slice(0, 120),
-      nextUsed
+      cleanSurl,
+      nextUsed,
+      isFirstPlay
     ]
   );
 
+  const remSec = isFirstPlay ? WINDOW_SECONDS : (current.reset_in_seconds || WINDOW_SECONDS);
   return {
     role: id.role,
     used: nextUsed,
     limit: id.limit,
     remaining: Math.max(0, id.limit - nextUsed),
     exceeded: hitLimitNow,
-    reset_in_seconds: hitLimitNow ? WINDOW_SECONDS : 0
+    reset_in_seconds: remSec
   };
 }
 

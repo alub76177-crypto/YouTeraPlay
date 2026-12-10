@@ -274,7 +274,7 @@
           </div>
           <div class="guest-quota-info">
             <h4>Guest Limit: ${state.used}/${state.limit} plays</h4>
-            <p id="guestQuotaCountdown">${state.exceeded && state.reset_in_seconds > 0 ? "Resets in: " + formatCountdown(state.reset_in_seconds) : state.remaining + " plays remaining"}</p>
+            <p id="guestQuotaCountdown">${state.used > 0 && state.reset_in_seconds > 0 ? state.remaining + " left • Resets in " + formatCountdown(state.reset_in_seconds) : state.remaining + " plays remaining"}</p>
           </div>
         </div>
         <div class="guest-quota-actions">
@@ -334,10 +334,10 @@
 
   // Live countdown ticker every second
   setInterval(() => {
-    if (state.exceeded && state.reset_in_seconds > 0) {
+    if (state.used > 0 && state.reset_in_seconds > 0) {
       state.reset_in_seconds -= 1;
       const el = document.getElementById("guestQuotaCountdown");
-      if (el) el.textContent = `Resets in: ${formatCountdown(state.reset_in_seconds)}`;
+      if (el) el.textContent = `${state.remaining} left • Resets in ${formatCountdown(state.reset_in_seconds)}`;
       if (state.reset_in_seconds === 0) refreshStatus();
     }
   }, 1000);
