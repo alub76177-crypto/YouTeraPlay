@@ -473,6 +473,13 @@ async function startPlayer() {
                 body: JSON.stringify({ url })
             });
             const data = await response.json().catch(() => ({}));
+            if (response.status === 429 || data.code === "QUOTA_EXCEEDED") {
+                if (window.YTPQuota) {
+                    window.YTPQuota.refreshStatus();
+                    window.YTPQuota.showLimitPopup(data);
+                }
+                throw new Error(data.error || "Guest limit reached. Please login for unlimited access.");
+            }
             if (!response.ok || !data.play_url) throw new Error(data.error || "Unable to resolve this link.");
             resolved = data;
         } catch (e) {

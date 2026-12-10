@@ -5,6 +5,7 @@ const { logLine } = require("../utils/helpers");
 const router = express.Router();
 
 router.get("/api/quota/status", async (req, res) => {
+  res.set("Cache-Control", "no-store, no-cache, must-revalidate");
   try {
     const state = await getQuotaState(req);
     return res.json({ ok: true, ...state });

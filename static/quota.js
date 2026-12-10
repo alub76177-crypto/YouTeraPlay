@@ -42,7 +42,28 @@
     return `${m}m ${remS}s`;
   }
 
-  let state = {
+    const STATE_CACHE_KEY = "ytp_quota_state_v1";
+
+  function loadCachedState() {
+    try {
+      const raw = localStorage.getItem(STATE_CACHE_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      const expectedRole = isLoggedIn() ? "user" : "guest";
+      if (parsed && parsed.role === expectedRole && typeof parsed.used === "number") {
+        return parsed;
+      }
+    } catch {}
+    return null;
+  }
+
+  function saveCachedState(s) {
+    try {
+      localStorage.setItem(STATE_CACHE_KEY, JSON.stringify(s));
+    } catch {}
+  }
+
+  let state = loadCachedState() || {
     role: isLoggedIn() ? "user" : "guest",
     used: 0,
     limit: isLoggedIn() ? 35 : 10,
@@ -267,11 +288,14 @@
 
   async function refreshStatus() {
     try {
-      const r = await fetch("/api/quota/status", { headers: authHeaders() });
+      const r = await fetch("/api/quota/status?_t=" + Date.now(), {
+        cache: "no-store",
+        headers: authHeaders()
+      });
       const data = await r.json();
       if (data && data.ok) {
-        if (clean) lastRecordedSurl = clean;
         state = data;
+        saveCachedState(state);
         renderGuestCard();
       }
     } catch {}
@@ -300,7 +324,9 @@
       });
       const data = await r.json();
       if (data && data.ok) {
+        if (clean) lastRecordedSurl = clean;
         state = data;
+        saveCachedState(state);
         renderGuestCard();
       }
     } catch {}
