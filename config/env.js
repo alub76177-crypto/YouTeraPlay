@@ -10,7 +10,7 @@ const CF_WORKER_PROXY = (
   process.env.CF_WORKER_PROXY || "https://youteraplay.alub76177.workers.dev/?url="
 ).trim();
 
-const PLAYLIST_TTL = parseInt(process.env.PLAYLIST_TTL || "43200", 10);
+const PLAYLIST_TTL = Number(process.env.PLAYLIST_TTL || 43200);;
 const SIGN_SECRET = process.env.SIGN_SECRET || "youteraplay_secret_key_2026";
 
 const APP_ID = "250528";
