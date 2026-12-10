@@ -45,6 +45,7 @@ let iframeEl = null;
 let session = 0;                                     // cancels stale async work
 let currentSurl = "";
 let countedSession = -1;
+const countedSurls = new Set();
 
 /* ---- Quality (1080 / 720 / 480 / 360) ---- */
 const QUALS = ["1080", "720", "480", "360"];
@@ -880,7 +881,9 @@ async function switchQuality(q) {
     const t = video.currentTime || 0;
     const wasPlaying = !video.paused && !video.ended;
     qBusy = true;
+    const wasCounted = (countedSession === session) || (currentSurl && countedSurls.has(currentSurl));
     const token = ++session;
+    if (wasCounted) countedSession = token;
     loading.style.display = "flex";
     setStatus("Switching to " + q + "p...");
 
@@ -1163,6 +1166,7 @@ video.addEventListener("waiting", () => { if (!iframeEl) loading.style.display =
 video.addEventListener("playing", () => {
     if (countedSession !== session && window.YTPQuota) {
         countedSession = session;
+    if (currentSurl) countedSurls.add(currentSurl);
         window.YTPQuota.recordSuccess(currentSurl);
     }
 });
