@@ -3,13 +3,34 @@
   const USER_KEY = "ytp_auth_user";
   const DEV_KEY = "ytp_device_id";
 
+    function getBrowserFingerprint() {
+    try {
+      const parts = [
+        navigator.platform || "",
+        navigator.language || "",
+        screen.width + "x" + screen.height + "x" + screen.colorDepth,
+        Intl.DateTimeFormat().resolvedOptions().timeZone || "",
+        navigator.hardwareConcurrency || "",
+        navigator.deviceMemory || ""
+      ];
+      return parts.join("|");
+    } catch {
+      return "fp_fallback";
+    }
+  }
+
   function getDeviceId() {
     try {
       let id = localStorage.getItem(DEV_KEY);
       if (!id) {
-        id = "dev_" + Math.random().toString(36).slice(2) + Date.now().toString(36);
-        localStorage.setItem(DEV_KEY, id);
+        const m = document.cookie.match(/(?:^|;\s*)ytp_did=([^;]+)/);
+        if (m) id = decodeURIComponent(m[1]);
       }
+      if (!id) {
+        id = "dev_" + Math.random().toString(36).slice(2) + Date.now().toString(36);
+      }
+      localStorage.setItem(DEV_KEY, id);
+      document.cookie = "ytp_did=" + encodeURIComponent(id) + "; path=/; max-age=31536000; SameSite=Lax";
       return id;
     } catch {
       return "dev_fallback";
@@ -17,7 +38,7 @@
   }
 
   function authHeaders(extra = {}) {
-    const h = { "X-Device-Id": getDeviceId(), ...extra };
+    const h = { "X-Device-Id": getDeviceId(), "X-Browser-Fp": getBrowserFingerprint(), ...extra };
     try {
       const tok = localStorage.getItem(TOKEN_KEY);
       if (tok) h["Authorization"] = "Bearer " + tok;

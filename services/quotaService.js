@@ -39,23 +39,51 @@ function decodeBearerUser(req) {
   }
 }
 
+function normalizeIp(raw) {
+  let ip = String(raw || "").trim();
+  if (ip.startsWith("::ffff:")) ip = ip.slice(7);
+  return ip || "unknown";
+}
+
+function parseCookieDid(req) {
+  const raw = req.get("cookie") || "";
+  const m = raw.match(/(?:^|;\s*)ytp_did=([^;]+)/);
+  return m ? decodeURIComponent(m[1]).trim().slice(0, 64) : "";
+}
+
 function getIdentity(req) {
   const user = decodeBearerUser(req);
   if (user) {
     return {
       role: "user",
-      key: `user:${user.id}`,
+      keys: [`user:${user.id}`],
       limit: USER_LIMIT,
       userId: user.id
     };
   }
+
   const forwarded = (req.get("x-forwarded-for") || "").split(",")[0].trim();
-  const ip = forwarded || req.ip || req.socket?.remoteAddress || "unknown";
-  const devId = String(req.get("x-device-id") || "").trim().slice(0, 64);
-  const hash = crypto.createHash("sha256").update(`${ip}|${devId}`).digest("hex").slice(0, 24);
+  const cfIp = (req.get("cf-connecting-ip") || "").trim();
+  const ip = normalizeIp(cfIp || forwarded || req.ip || req.socket?.remoteAddress);
+
+  const devId = String(req.get("x-device-id") || parseCookieDid(req) || "").trim().slice(0, 64);
+  const fp = String(req.get("x-browser-fp") || "").trim().slice(0, 120);
+
+  const ipHash = crypto.createHash("sha256").update(`ip:${ip}`).digest("hex").slice(0, 24);
+  const keys = [`guest_ip:${ipHash}`];
+
+  if (devId && devId !== "dev_fallback") {
+    const devHash = crypto.createHash("sha256").update(`dev:${devId}`).digest("hex").slice(0, 24);
+    keys.push(`guest_dev:${devHash}`);
+  }
+  if (fp && fp !== "fp_fallback") {
+    const fpHash = crypto.createHash("sha256").update(`fp:${ip}|${fp}`).digest("hex").slice(0, 24);
+    keys.push(`guest_fp:${fpHash}`);
+  }
+
   return {
     role: "guest",
-    key: `guest:${hash}`,
+    keys: [...new Set(keys)],
     limit: GUEST_LIMIT,
     userId: null
   };
@@ -65,12 +93,12 @@ async function getQuotaState(req) {
   await ensureQuotaTable();
   const id = getIdentity(req);
   const { rows } = await pool.query(
-    `SELECT used_count,
+    `SELECT quota_key, used_count, last_surl,
             CASE WHEN window_started_at IS NULL THEN NULL
                  ELSE EXTRACT(EPOCH FROM (NOW() - window_started_at))::INT
             END AS elapsed_s
-     FROM play_quotas WHERE quota_key = $1`,
-    [id.key]
+     FROM play_quotas WHERE quota_key = ANY($1::text[])`,
+    [id.keys]
   );
 
   if (!rows.length) {
@@ -84,59 +112,54 @@ async function getQuotaState(req) {
     };
   }
 
-  const row = rows[0];
-  const used = Math.max(0, row.used_count || 0);
+  let maxUsed = 0;
+  let activeRemSec = 0;
+  const expiredKeys = [];
 
-  if (used > 0) {
+  for (const row of rows) {
+    const used = Math.max(0, row.used_count || 0);
+    if (used <= 0) continue;
+
     const elapsed = Math.max(0, row.elapsed_s || 0);
-
-    // Refill quota to full once 6 hours have passed since the 1st play
     if (row.elapsed_s !== null && elapsed >= WINDOW_SECONDS) {
-      await pool.query(
-        "UPDATE play_quotas SET used_count = 0, window_started_at = NULL, last_surl = '' WHERE quota_key = $1",
-        [id.key]
-      );
-      return {
-        role: id.role,
-        used: 0,
-        limit: id.limit,
-        remaining: id.limit,
-        exceeded: false,
-        reset_in_seconds: 0
-      };
+      expiredKeys.push(row.quota_key);
+      continue;
     }
 
-    // Backfill window start if missing on an active window
-    if (row.elapsed_s === null) {
-      await pool.query("UPDATE play_quotas SET window_started_at = NOW() WHERE quota_key = $1", [id.key]);
-      return {
-        role: id.role,
-        used,
-        limit: id.limit,
-        remaining: Math.max(0, id.limit - used),
-        exceeded: used >= id.limit,
-        reset_in_seconds: WINDOW_SECONDS
-      };
+    const remSec = row.elapsed_s === null ? WINDOW_SECONDS : Math.max(0, WINDOW_SECONDS - elapsed);
+    if (used > maxUsed) {
+      maxUsed = used;
+      activeRemSec = remSec;
+    } else if (used === maxUsed && remSec > activeRemSec) {
+      activeRemSec = remSec;
     }
+  }
 
-    const remSec = Math.max(0, WINDOW_SECONDS - elapsed);
+  if (expiredKeys.length > 0) {
+    await pool.query(
+      "UPDATE play_quotas SET used_count = 0, window_started_at = NULL, last_surl = '' WHERE quota_key = ANY($1::text[])",
+      [expiredKeys]
+    );
+  }
+
+  if (maxUsed === 0) {
     return {
       role: id.role,
-      used,
+      used: 0,
       limit: id.limit,
-      remaining: Math.max(0, id.limit - used),
-      exceeded: used >= id.limit,
-      reset_in_seconds: remSec
+      remaining: id.limit,
+      exceeded: false,
+      reset_in_seconds: 0
     };
   }
 
   return {
     role: id.role,
-    used: 0,
+    used: maxUsed,
     limit: id.limit,
-    remaining: id.limit,
-    exceeded: false,
-    reset_in_seconds: 0
+    remaining: Math.max(0, id.limit - maxUsed),
+    exceeded: maxUsed >= id.limit,
+    reset_in_seconds: activeRemSec
   };
 }
 
@@ -151,8 +174,11 @@ async function recordSuccessfulPlay(req, surl = "") {
 
   // Do not double-count quota on quality switch or replay of the same video
   if (cleanSurl && current.used > 0) {
-    const prev = await pool.query("SELECT last_surl FROM play_quotas WHERE quota_key = $1", [id.key]);
-    if (prev.rows.length && prev.rows[0].last_surl === cleanSurl) {
+    const prev = await pool.query(
+      "SELECT last_surl FROM play_quotas WHERE quota_key = ANY($1::text[]) AND used_count > 0",
+      [id.keys]
+    );
+    if (prev.rows.some((r) => r.last_surl === cleanSurl)) {
       return current;
     }
   }
@@ -161,24 +187,20 @@ async function recordSuccessfulPlay(req, surl = "") {
   const isFirstPlay = current.used === 0;
   const hitLimitNow = nextUsed >= id.limit;
 
-  await pool.query(
-    `INSERT INTO play_quotas (quota_key, role, used_count, window_started_at, last_surl)
-     VALUES ($1, $2, 1, NOW(), $3)
-     ON CONFLICT (quota_key) DO UPDATE SET
-       used_count = $4,
-       window_started_at = CASE
-         WHEN play_quotas.window_started_at IS NULL OR $5 THEN NOW()
-         ELSE play_quotas.window_started_at
-       END,
-       last_surl = $3`,
-    [
-      id.key,
-      id.role,
-      cleanSurl,
-      nextUsed,
-      isFirstPlay
-    ]
-  );
+  for (const k of id.keys) {
+    await pool.query(
+      `INSERT INTO play_quotas (quota_key, role, used_count, window_started_at, last_surl)
+       VALUES ($1, $2, $3, NOW(), $4)
+       ON CONFLICT (quota_key) DO UPDATE SET
+         used_count = GREATEST(play_quotas.used_count + 1, $3),
+         window_started_at = CASE
+           WHEN play_quotas.window_started_at IS NULL OR $5 THEN NOW()
+           ELSE play_quotas.window_started_at
+         END,
+         last_surl = $4`,
+      [k, id.role, nextUsed, cleanSurl, isFirstPlay]
+    );
+  }
 
   const remSec = isFirstPlay ? WINDOW_SECONDS : (current.reset_in_seconds || WINDOW_SECONDS);
   return {
