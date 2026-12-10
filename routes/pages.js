@@ -14,6 +14,10 @@ router.get(["/public", "/public/"], (req, res) => {
   res.sendFile(path.join(staticDir, "public.html"));
 });
 
+router.get(["/rewards", "/rewards/"], (req, res) => {
+  res.sendFile(path.join(staticDir, "rewards.html"));
+});
+
 // Old URL -> new URL (keeps old bookmarks/links working, incl. ?v=...)
 router.get(["/trending", "/trending/"], (req, res) => {
   const qs = req.url.includes("?") ? req.url.slice(req.url.indexOf("?")) : "";

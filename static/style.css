@@ -471,3 +471,28 @@ body.light-theme footer {
     border-top-color: #e2e8f0;
     color: #64748b;
 }
+
+
+/* Silver Reward Drawer Item */
+.drawer-item.reward-silver-item {
+    background: linear-gradient(135deg, rgba(226, 232, 240, 0.14), rgba(148, 163, 184, 0.08));
+    border: 1px solid rgba(203, 213, 225, 0.34);
+    color: #e2e8f0;
+    font-weight: 600;
+}
+.drawer-item.reward-silver-item:hover {
+    background: linear-gradient(135deg, rgba(226, 232, 240, 0.22), rgba(148, 163, 184, 0.14));
+    border-color: rgba(226, 232, 240, 0.52);
+    color: #ffffff;
+}
+body.light-theme .drawer-item.reward-silver-item {
+    background: linear-gradient(135deg, #f8fafc, #f1f5f9) !important;
+    border-color: #cbd5e1 !important;
+    color: #334155 !important;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+body.light-theme .drawer-item.reward-silver-item:hover {
+    background: linear-gradient(135deg, #f1f5f9, #e2e8f0) !important;
+    border-color: #94a3b8 !important;
+    color: #0f172a !important;
+}
