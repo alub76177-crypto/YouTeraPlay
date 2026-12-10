@@ -84,6 +84,18 @@ async function fetchAllPlaylists(r, surl, cookie, expTs, qPref = null, domains =
       }
     }
 
+    // Use 480p or 360p as true full-video duration baseline to filter out 720p/1080p previews
+    const baseItem = validMap["480"] || validMap["360"];
+    if (baseItem && baseItem.duration > 0) {
+      const minAllowed = Math.floor(baseItem.duration * 0.85);
+      for (const hq of ["1080", "720"]) {
+        if (validMap[hq] && validMap[hq].duration < minAllowed) {
+          logLine(`HLS drop M3U8_AUTO_${hq}: preview (${validMap[hq].duration}s < ${baseItem.duration}s)`);
+          delete validMap[hq];
+        }
+      }
+    }
+
     const availableKeys = Object.keys(validMap);
     if (availableKeys.length > 0) {
       // Pick preferred quality if available, else best quality (1080 > 720 > 480 > 360)

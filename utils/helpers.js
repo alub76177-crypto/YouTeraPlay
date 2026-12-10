@@ -75,7 +75,7 @@ function isFullPlaylist(text) {
       if (!Number.isNaN(val)) dur += val;
     }
   }
-  return dur > 35;
+  return dur > 2;
 }
 
 function playlistMeta(text) {

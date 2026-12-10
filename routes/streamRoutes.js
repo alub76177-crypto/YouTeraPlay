@@ -25,6 +25,7 @@ async function handleCreate(req, res) {
   const qPref = (p.q || "").trim() || null;
 
   if (!url || !validShareUrl(url)) {
+    logLine(`[ERROR] Invalid URL rejected: ${url || "(empty)"}`);
     return res.status(400).json({ ok: false, error: "Invalid TeraBox share URL" });
   }
   const surl = surlOf(url);
@@ -75,7 +76,7 @@ async function handleCreate(req, res) {
         (qPref && existing[`url_${qPref}`]) || `${base}/fast_stream?token=${existing.token}.m3u8`;
       const downloadUrl = existing.dlink ? signWorkerUrl(existing.dlink, expTs) : "";
 
-      logLine(`PG HIT (reused 12h URL): surl=${surl} | rem=${rem}s`);
+      logLine(`[CACHED URL] surl=${surl} | file="${existing.title || surl}" | rem=${rem}s`);
 
       return res.json({
         ok: true,
@@ -104,6 +105,7 @@ async function handleCreate(req, res) {
     // 2. Resolve fresh from TeraBox (All qualities + dlink)
     const cookie = cookieHeader();
     if (!cookie) {
+      logLine(`[ERROR] TERABOX_COOKIE missing for surl=${surl}`);
       return res.status(400).json({ ok: false, error: "TERABOX_COOKIE missing" });
     }
 
@@ -111,7 +113,10 @@ async function handleCreate(req, res) {
     const expTs = Math.floor(t0 / 1000) + PLAYLIST_TTL;
 
     const { data, err } = await resolveShare(url, cookie, nameFilter, fsId, pwd);
-    if (!data) return res.status(400).json({ ok: false, error: err });
+    if (!data) {
+      logLine(`[ERROR] Resolve failed | surl=${surl} | reason=${err}`);
+      return res.status(400).json({ ok: false, error: err });
+    }
 
     const doms = [
       ...new Set([data.domain, "dm.terabox.app", "dm.1024tera.com"].filter(Boolean))
@@ -122,7 +127,10 @@ async function handleCreate(req, res) {
       resolveDlink(data, surl, cookie)
     ]);
 
-    if (!pl.ok) return res.status(400).json({ ok: false, error: pl.err });
+    if (!pl.ok) {
+      logLine(`[ERROR] Playlist failed | surl=${surl} | file="${data.picked?.server_filename || ""}" | reason=${pl.err}`);
+      return res.status(400).json({ ok: false, error: pl.err });
+    }
 
     const playUrl = `${base}/fast_stream?token=${pl.defaultToken}.m3u8`;
     const fileName = String(data.picked.server_filename || "video");
@@ -195,9 +203,7 @@ async function handleCreate(req, res) {
 
     const elapsed = Math.round(((Date.now() - t0) / 1000) * 10) / 10;
     const foundQs = Object.keys(pl.validMap).join(",");
-    logLine(
-      `CREATE NEW: surl=${surl} qualities=[${foundQs}] dlink=${Boolean(rawDlink)} time=${elapsed}s`
-    );
+    logLine(`[NEW URL] surl=${surl} | file="${fileName}" | qualities=[${foundQs}] | dlink=${Boolean(rawDlink)} | time=${elapsed}s`);
 
     res.json({
       ok: true,
@@ -218,7 +224,7 @@ async function handleCreate(req, res) {
       resolve_seconds: elapsed
     });
   } catch (e) {
-    logLine(`CREATE error: ${e.message}`);
+    logLine(`[ERROR] CREATE exception | surl=${surl} | ${e.message}`);
     res.status(500).json({ ok: false, error: "Unable to resolve this link" });
   }
 }
@@ -238,8 +244,10 @@ router.get("/download", async (req, res) => {
       [surl]
     );
     if (!rows.length || !rows[0].dlink) {
+      logLine(`[ERROR] Download link missing/expired | surl=${surl}`);
       return res.status(404).json({ ok: false, error: "Active download link not found. Resolve video first." });
     }
+    logLine(`[DOWNLOAD] Served dlink | surl=${surl}`);
     const expTs = Math.floor(Date.now() / 1000) + Math.max(60, rows[0].rem || 3600);
     return res.json({
       ok: true,
@@ -264,13 +272,16 @@ router.all("/fast_stream", async (req, res) => {
 
   try {
     const { rows } = await pool.query(
-      `SELECT token, playlist_text, playlists_map
-       FROM videos
-       WHERE expires_at > NOW() AND (token = $1 OR playlists_map ? $1)`,
+      `SELECT v.surl, v.token, v.url_1080, v.url_720, v.url_480, v.url_360,
+              v.playlist_text, v.playlists_map, t.title
+       FROM videos v
+       LEFT JOIN thumbnails t ON v.surl = t.surl
+       WHERE v.expires_at > NOW() AND (v.token = $1 OR v.playlists_map ? $1)`,
       [rawToken]
     );
 
     if (!rows.length) {
+      logLine(`[ERROR] Stream token invalid/expired | token=${rawToken.slice(0, 14)}...`);
       return res.status(403).json({
         ok: false,
         error: "Invalid or expired token (12h limit). Create a new link."
@@ -281,14 +292,22 @@ router.all("/fast_stream", async (req, res) => {
     const text =
       (row.playlists_map && row.playlists_map[rawToken]) || row.playlist_text;
 
+    let qLabel = "auto";
+    for (const q of ["1080", "720", "480", "360"]) {
+      if (row[`url_${q}`] && row[`url_${q}`].includes(rawToken)) {
+        qLabel = `${q}p`;
+        break;
+      }
+    }
+
     res.set("Content-Type", "application/vnd.apple.mpegurl");
     res.set("Content-Length", String(Buffer.byteLength(text, "utf8")));
     if (req.method === "HEAD") return res.status(200).end();
 
-    logLine(`fast_stream served: ${Math.floor(text.length / 1024)} KB (PG 12h cache)`);
+    logLine(`[SERVED] surl=${row.surl} | q=${qLabel} | size=${Math.floor(text.length / 1024)}KB | file="${row.title || row.surl}"`);
     return res.send(text);
   } catch (e) {
-    logLine(`fast_stream error: ${e.message}`);
+    logLine(`[ERROR] fast_stream exception | ${e.message}`);
     return res.status(500).json({ ok: false, error: "Server error" });
   }
 });
