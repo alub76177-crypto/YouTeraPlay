@@ -417,6 +417,132 @@
             stroke: #10b981;
             flex-shrink: 0;
         }
+        .daily-checkin-card {
+            margin-top: 14px;
+            padding: 12px 10px;
+            border-radius: 16px;
+            background: rgba(24, 24, 44, 0.92);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            box-shadow: 0 8px 22px rgba(0, 0, 0, 0.25);
+        }
+        body.light-theme .daily-checkin-card {
+            background: #ffffff;
+            border: 1px solid rgba(15, 23, 42, 0.1);
+            box-shadow: 0 4px 14px rgba(15, 23, 42, 0.05);
+        }
+        .daily-checkin-grid {
+            display: grid;
+            grid-template-columns: repeat(7, minmax(0, 1fr));
+            gap: 6px;
+        }
+        .checkin-day-box {
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 9px 2px 8px;
+            border-radius: 11px;
+            border: 1.5px solid rgba(255, 255, 255, 0.1);
+            background: rgba(255, 255, 255, 0.03);
+            text-align: center;
+            user-select: none;
+            transition: transform 0.15s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+        }
+        body.light-theme .checkin-day-box {
+            border-color: rgba(15, 23, 42, 0.12);
+            background: #f8fafc;
+        }
+        .checkin-day-label {
+            font-size: 0.65rem;
+            font-weight: 500;
+            color: #94a3b8;
+            line-height: 1.15;
+            white-space: nowrap;
+        }
+        body.light-theme .checkin-day-label {
+            color: #475569;
+        }
+        .checkin-day-val {
+            margin-top: 4px;
+            font-size: 0.74rem;
+            font-weight: 800;
+            color: #e2e8f0;
+            line-height: 1.15;
+            white-space: nowrap;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 1px;
+        }
+        body.light-theme .checkin-day-val {
+            color: #b45309;
+        }
+        /* State 1: Available to collect (Golden highlight) */
+        .checkin-day-box.is-available {
+            border-color: #f59e0b;
+            background: linear-gradient(180deg, rgba(245, 158, 11, 0.22), rgba(217, 119, 6, 0.12));
+            box-shadow: 0 0 14px rgba(245, 158, 11, 0.28);
+            cursor: pointer;
+        }
+        body.light-theme .checkin-day-box.is-available {
+            border-color: #eab308;
+            background: linear-gradient(180deg, #fef9c3 0%, #fef3c7 100%);
+            box-shadow: 0 3px 12px rgba(234, 179, 8, 0.26);
+        }
+        .checkin-day-box.is-available .checkin-day-label {
+            color: #fde68a;
+            font-weight: 600;
+        }
+        body.light-theme .checkin-day-box.is-available .checkin-day-label {
+            color: #78350f;
+            font-weight: 600;
+        }
+        .checkin-day-box.is-available .checkin-day-val {
+            color: #fbbf24;
+        }
+        body.light-theme .checkin-day-box.is-available .checkin-day-val {
+            color: #b45309;
+        }
+        .checkin-day-box.is-available:active {
+            transform: scale(0.96);
+        }
+        /* State 2: Already collected (Dimmed + green tick badge) */
+        .checkin-day-box.is-collected {
+            opacity: 0.48;
+            border-color: rgba(148, 163, 184, 0.22);
+            background: rgba(15, 23, 42, 0.35);
+            box-shadow: none;
+            cursor: default;
+        }
+        body.light-theme .checkin-day-box.is-collected {
+            opacity: 0.52;
+            border-color: rgba(15, 23, 42, 0.1);
+            background: #f1f5f9;
+        }
+        .checkin-tick {
+            display: none;
+            position: absolute;
+            top: -6px;
+            right: -4px;
+            width: 15px;
+            height: 15px;
+            border-radius: 50%;
+            background: #16a34a;
+            color: #ffffff;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 2px 5px rgba(0, 0, 0, 0.25);
+        }
+        .checkin-day-box.is-collected .checkin-tick {
+            display: inline-flex;
+        }
+        @media (max-width: 360px) {
+            .daily-checkin-card { padding: 10px 7px; }
+            .daily-checkin-grid { gap: 4px; }
+            .checkin-day-label { font-size: 0.6rem; }
+            .checkin-day-val { font-size: 0.68rem; }
+        }
     </style>
     <link rel="icon" type="image/png" href="/static/logo.png">
 
@@ -767,6 +893,45 @@
                 <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg>
                 <span>Watch</span>
             </button>
+        </div>
+        <div class="daily-checkin-card" id="dailyCheckinStrip" aria-label="7-Day Check-in Rewards">
+            <div class="daily-checkin-grid">
+                <div class="checkin-day-box is-available" data-day="1" data-coins="1">
+                    <span class="checkin-tick" aria-hidden="true"><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span>
+                    <span class="checkin-day-label">Day 1</span>
+                    <span class="checkin-day-val">+1</span>
+                </div>
+                <div class="checkin-day-box" data-day="2" data-coins="3">
+                    <span class="checkin-tick" aria-hidden="true"><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span>
+                    <span class="checkin-day-label">Day 2</span>
+                    <span class="checkin-day-val">+3</span>
+                </div>
+                <div class="checkin-day-box" data-day="3" data-coins="6">
+                    <span class="checkin-tick" aria-hidden="true"><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span>
+                    <span class="checkin-day-label">Day 3</span>
+                    <span class="checkin-day-val">+6</span>
+                </div>
+                <div class="checkin-day-box" data-day="4" data-coins="10">
+                    <span class="checkin-tick" aria-hidden="true"><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span>
+                    <span class="checkin-day-label">Day 4</span>
+                    <span class="checkin-day-val">+10</span>
+                </div>
+                <div class="checkin-day-box" data-day="5" data-coins="15">
+                    <span class="checkin-tick" aria-hidden="true"><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span>
+                    <span class="checkin-day-label">Day 5</span>
+                    <span class="checkin-day-val">+15</span>
+                </div>
+                <div class="checkin-day-box" data-day="6" data-coins="25">
+                    <span class="checkin-tick" aria-hidden="true"><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span>
+                    <span class="checkin-day-label">Day 6</span>
+                    <span class="checkin-day-val">+25</span>
+                </div>
+                <div class="checkin-day-box" data-day="7" data-coins="35">
+                    <span class="checkin-tick" aria-hidden="true"><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span>
+                    <span class="checkin-day-label">Day 7</span>
+                    <span class="checkin-day-val">+35&#127873;</span>
+                </div>
+            </div>
         </div>
     </section>
     <div id="rewardAuthNotice" class="reward-auth-notice is-guest" role="status"><svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg><span>Log in to save your coins permanently.</span></div>
