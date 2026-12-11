@@ -592,6 +592,175 @@
             .reward-balance-label { font-size: 0.72rem; }
             .reward-balance-value { font-size: 1.65rem; }
         }
+        .redeem-section {
+            margin-top: 20px;
+        }
+        .redeem-heading {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            margin: 0 0 12px;
+            font-size: 1.05rem;
+            font-weight: 800;
+            color: #f8fafc;
+            letter-spacing: -0.2px;
+        }
+        body.light-theme .redeem-heading {
+            color: #0f172a;
+        }
+        .redeem-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 11px;
+        }
+        .redeem-card {
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            padding: 13px 12px 12px;
+            border-radius: 16px;
+            background: rgba(24, 24, 44, 0.94);
+            border: 1.5px solid rgba(255, 255, 255, 0.1);
+            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.25);
+        }
+        body.light-theme .redeem-card {
+            background: #ffffff;
+            border: 1.5px solid rgba(15, 23, 42, 0.1);
+            box-shadow: 0 4px 14px rgba(15, 23, 42, 0.06);
+        }
+        .redeem-card.is-popular {
+            border-color: #eab308;
+            background: linear-gradient(180deg, rgba(245, 158, 11, 0.16), rgba(24, 24, 44, 0.96));
+            box-shadow: 0 8px 22px rgba(234, 179, 8, 0.18);
+        }
+        body.light-theme .redeem-card.is-popular {
+            border-color: #eab308;
+            background: linear-gradient(180deg, #fef9c3 0%, #fffbeb 100%);
+            box-shadow: 0 6px 18px rgba(234, 179, 8, 0.2);
+        }
+        .popular-ribbon {
+            position: absolute;
+            top: -1px;
+            right: -1px;
+            padding: 3px 9px;
+            border-radius: 0 14px 0 11px;
+            background: linear-gradient(135deg, #f59e0b, #d97706);
+            color: #ffffff;
+            font-size: 0.62rem;
+            font-weight: 800;
+            letter-spacing: 0.35px;
+            text-transform: uppercase;
+            display: inline-flex;
+            align-items: center;
+            gap: 3px;
+        }
+        .plan-duration-pill {
+            display: inline-block;
+            align-self: flex-start;
+            padding: 3px 9px;
+            border-radius: 999px;
+            font-size: 0.64rem;
+            font-weight: 800;
+            letter-spacing: 0.35px;
+            text-transform: uppercase;
+            color: #ffffff;
+            background: linear-gradient(135deg, #7c3aed, #6d28d9);
+        }
+        .redeem-card.is-popular .plan-duration-pill {
+            background: linear-gradient(135deg, #d97706, #b45309);
+        }
+        .plan-title {
+            margin: 8px 0 3px;
+            font-size: 0.98rem;
+            font-weight: 800;
+            color: #f8fafc;
+            line-height: 1.2;
+        }
+        body.light-theme .plan-title {
+            color: #0f172a;
+        }
+        .plan-price-row {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            font-size: 0.88rem;
+            font-weight: 700;
+            color: #cbd5e1;
+            margin-bottom: 9px;
+        }
+        body.light-theme .plan-price-row {
+            color: #475569;
+        }
+        .plan-price-coin {
+            width: 15px;
+            height: 15px;
+            object-fit: contain;
+            flex-shrink: 0;
+        }
+        .plan-features {
+            list-style: none;
+            margin: 0 0 12px;
+            padding: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            font-size: 0.75rem;
+            font-weight: 500;
+            color: #cbd5e1;
+        }
+        body.light-theme .plan-features {
+            color: #334155;
+        }
+        .plan-features li {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            line-height: 1.25;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .plan-check {
+            color: #22c55e;
+            font-weight: 800;
+            flex-shrink: 0;
+        }
+        .plan-redeem-btn {
+            width: 100%;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 5px;
+            padding: 8px 10px;
+            border: none;
+            border-radius: 999px;
+            background: linear-gradient(180deg, #8b5cf6 0%, #6d28d9 100%);
+            color: #ffffff;
+            font-size: 0.78rem;
+            font-weight: 700;
+            cursor: pointer;
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 4px 10px rgba(109, 40, 217, 0.3);
+            transition: transform 0.15s ease, filter 0.15s ease;
+        }
+        .redeem-card.is-popular .plan-redeem-btn {
+            background: linear-gradient(180deg, #fbbf24 0%, #d97706 100%);
+            color: #1f1600;
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 4px 10px rgba(217, 119, 6, 0.32);
+        }
+        .plan-redeem-btn:hover {
+            filter: brightness(1.06);
+        }
+        .plan-redeem-btn:active {
+            transform: scale(0.97);
+        }
+        @media (max-width: 360px) {
+            .redeem-grid { gap: 8px; }
+            .redeem-card { padding: 11px 9px 10px; }
+            .plan-title { font-size: 0.9rem; }
+            .plan-features { font-size: 0.69rem; }
+            .plan-redeem-btn { font-size: 0.73rem; padding: 7px 8px; }
+        }
     </style>
     <link rel="icon" type="image/png" href="/static/logo.png">
 
@@ -988,6 +1157,97 @@
                 </div>
             </div>
         </div>
+
+        <section class="redeem-section" id="redeemPremiumSection" aria-label="Redeem Coins for Premium">
+            <h2 class="redeem-heading">Redeem Coins for Premium <span aria-hidden="true">&#128081;</span></h2>
+            <div class="redeem-grid">
+                <!-- Card 1: Starter Pass (50 Coins) -->
+                <article class="redeem-card" data-plan="starter_24h" data-cost="50">
+                    <div>
+                        <span class="plan-duration-pill">24 HOURS</span>
+                        <h3 class="plan-title">Starter Pass</h3>
+                        <div class="plan-price-row">
+                            <span>50</span>
+                            <img src="/static/coin.png" alt="Coin" class="plan-price-coin">
+                        </div>
+                        <ul class="plan-features">
+                            <li><span class="plan-check">&#10003;</span><span>Ad-Free</span></li>
+                            <li><span class="plan-check">&#10003;</span><span>Unlimited Plays</span></li>
+                        </ul>
+                    </div>
+                    <button type="button" class="plan-redeem-btn" data-plan="starter_24h" data-cost="50">
+                        <span>Redeem for 50</span>
+                        <img src="/static/coin.png" alt="" class="plan-price-coin">
+                    </button>
+                </article>
+
+                <!-- Card 2: Weekly Pro (350 Coins) -->
+                <article class="redeem-card is-popular" data-plan="weekly_7d" data-cost="350">
+                    <span class="popular-ribbon">&#128293; POPULAR</span>
+                    <div>
+                        <span class="plan-duration-pill">7 DAYS</span>
+                        <h3 class="plan-title">Weekly Pro</h3>
+                        <div class="plan-price-row">
+                            <span>350</span>
+                            <img src="/static/coin.png" alt="Coin" class="plan-price-coin">
+                        </div>
+                        <ul class="plan-features">
+                            <li><span class="plan-check">&#10003;</span><span>Zero Ads</span></li>
+                            <li><span class="plan-check">&#10003;</span><span>Fast Link</span></li>
+                            <li><span class="plan-check">&#10003;</span><span>HD Quality</span></li>
+                            <li><span class="plan-check">&#10003;</span><span>Downloads</span></li>
+                        </ul>
+                    </div>
+                    <button type="button" class="plan-redeem-btn" data-plan="weekly_7d" data-cost="350">
+                        <span>Redeem for 350</span>
+                        <img src="/static/coin.png" alt="" class="plan-price-coin">
+                    </button>
+                </article>
+
+                <!-- Card 3: Monthly VIP (1,200 Coins) -->
+                <article class="redeem-card" data-plan="monthly_30d" data-cost="1200">
+                    <div>
+                        <span class="plan-duration-pill">30 DAYS</span>
+                        <h3 class="plan-title">Monthly VIP</h3>
+                        <div class="plan-price-row">
+                            <span>1,200</span>
+                            <img src="/static/coin.png" alt="Coin" class="plan-price-coin">
+                        </div>
+                        <ul class="plan-features">
+                            <li><span class="plan-check">&#10003;</span><span>30 Days Ad-Free</span></li>
+                            <li><span class="plan-check">&#10003;</span><span>VIP Priority Links</span></li>
+                            <li><span class="plan-check">&#10003;</span><span>Unlimited Plays</span></li>
+                            <li><span class="plan-check">&#10003;</span><span>Telegram Support</span></li>
+                        </ul>
+                    </div>
+                    <button type="button" class="plan-redeem-btn" data-plan="monthly_30d" data-cost="1200">
+                        <span>Redeem for 1,200</span>
+                        <img src="/static/coin.png" alt="" class="plan-price-coin">
+                    </button>
+                </article>
+
+                <!-- Card 4: Ultra Pass (3,500 Coins) -->
+                <article class="redeem-card" data-plan="ultra_90d" data-cost="3500">
+                    <div>
+                        <span class="plan-duration-pill">90 DAYS</span>
+                        <h3 class="plan-title">Ultra Pass</h3>
+                        <div class="plan-price-row">
+                            <span>3,500</span>
+                            <img src="/static/coin.png" alt="Coin" class="plan-price-coin">
+                        </div>
+                        <ul class="plan-features">
+                            <li><span class="plan-check">&#10003;</span><span>90 Days Ad-Free</span></li>
+                            <li><span class="plan-check">&#10003;</span><span>Ultimate Priority</span></li>
+                            <li><span class="plan-check">&#10003;</span><span>Fast DL Speed</span></li>
+                        </ul>
+                    </div>
+                    <button type="button" class="plan-redeem-btn" data-plan="ultra_90d" data-cost="3500">
+                        <span>Redeem for 3,500</span>
+                        <img src="/static/coin.png" alt="" class="plan-price-coin">
+                    </button>
+                </article>
+            </div>
+        </section>
     </section>
     <div id="rewardAuthNotice" class="reward-auth-notice is-guest" role="status"><svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg><span>Log in to save your coins permanently.</span></div>
 </main>
