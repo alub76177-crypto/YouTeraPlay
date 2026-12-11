@@ -109,10 +109,13 @@
   }
 
   function applyPremiumAvatarBadge(isActive) {
-    const wrap = document.getElementById("userAvatarWrap");
-    const btn = document.getElementById("userAvatarBtn");
+    const wrap = document.getElementById("headerAvatarWrap");
+    const btn = document.getElementById("headerAvatarBtn");
     if (wrap) wrap.classList.toggle("has-crown", Boolean(isActive));
     if (btn) btn.classList.toggle("is-premium-avatar", Boolean(isActive));
+    if (typeof window.YTPSetPremiumStatus === "function") {
+      window.YTPSetPremiumStatus(isActive ? rewardState.premiumPlan : null, isActive ? rewardState.premiumUntil : null);
+    }
   }
 
   function updateExpiryDisplay() {
@@ -160,7 +163,7 @@
   }
 
   function playCrownToAvatarAnimation() {
-    const avatarBtn = document.getElementById("userAvatarBtn");
+    const avatarBtn = document.getElementById("headerAvatarBtn");
     const stage = document.createElement("div");
     stage.className = "flying-crown-stage";
 

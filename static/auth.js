@@ -55,6 +55,99 @@
   }
 
   window.openAuthModal = openModal;
+
+  let currentPremUntil = null;
+
+  function ensureGlobalPremiumStyles() {
+    if (document.getElementById("ytpGlobalPremiumStyle")) return;
+    const st = document.createElement("style");
+    st.id = "ytpGlobalPremiumStyle";
+    st.textContent = `
+      #headerAvatarWrap { position: relative; }
+      #headerAvatarBtn.is-premium-avatar {
+        border: 2.5px solid #fbbf24 !important;
+        box-shadow: 0 0 0 3px rgba(251, 191, 36, 0.32), 0 0 18px rgba(245, 158, 11, 0.78) !important;
+      }
+      #headerAvatarWrap .ytp-global-crown {
+        display: none;
+        position: absolute;
+        top: -11px;
+        left: 50%;
+        transform: translateX(-50%) rotate(-4deg);
+        width: 21px;
+        height: 21px;
+        pointer-events: none;
+        filter: drop-shadow(0 2px 5px rgba(245, 158, 11, 0.9));
+        z-index: 6;
+      }
+      #headerAvatarWrap.has-crown .ytp-global-crown {
+        display: block;
+      }
+    `;
+    document.head.appendChild(st);
+  }
+
+  function ensureHeaderCrownElement() {
+    if (!avatarWrap || avatarWrap.querySelector(".ytp-global-crown")) return;
+    const ns = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(ns, "svg");
+    svg.setAttribute("class", "ytp-global-crown");
+    svg.setAttribute("viewBox", "0 0 64 48");
+    svg.setAttribute("fill", "none");
+    svg.setAttribute("aria-hidden", "true");
+    svg.innerHTML = `
+      <defs>
+        <linearGradient id="ytpGlobalCrownGrad" x1="0" y1="0" x2="64" y2="48" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stop-color="#FEF08A"/>
+          <stop offset="45%" stop-color="#FBBF24"/>
+          <stop offset="100%" stop-color="#D97706"/>
+        </linearGradient>
+      </defs>
+      <path d="M6 38L2 12L19 24L32 6L45 24L62 12L58 38H6Z" fill="url(#ytpGlobalCrownGrad)" stroke="#FFFBEB" stroke-width="2.5" stroke-linejoin="round"/>
+      <rect x="6" y="40" width="52" height="5" rx="2.5" fill="url(#ytpGlobalCrownGrad)"/>
+      <circle cx="32" cy="5" r="3" fill="#FEF9C3"/>
+      <circle cx="2" cy="11" r="2.5" fill="#FEF9C3"/>
+      <circle cx="62" cy="11" r="2.5" fill="#FEF9C3"/>
+    `;
+    avatarWrap.insertBefore(svg, avatarBtn || avatarWrap.firstChild);
+  }
+
+  function syncGlobalPremiumRing(untilIso) {
+    if (untilIso !== undefined) {
+      currentPremUntil = untilIso;
+    }
+    ensureGlobalPremiumStyles();
+    ensureHeaderCrownElement();
+    const active = Boolean(currentPremUntil && new Date(currentPremUntil).getTime() > Date.now());
+    if (avatarWrap) avatarWrap.classList.toggle("has-crown", active);
+    if (avatarBtn) avatarBtn.classList.toggle("is-premium-avatar", active);
+    if (!active && currentPremUntil) {
+      currentPremUntil = null;
+      try {
+        const saved = getSavedUser();
+        if (saved && saved.premium_until) {
+          saved.premium_plan = null;
+          saved.premium_until = null;
+          localStorage.setItem(USER_KEY, JSON.stringify(saved));
+        }
+      } catch {}
+    }
+  }
+
+  window.YTPSetPremiumStatus = function (plan, untilIso) {
+    try {
+      const saved = getSavedUser();
+      if (saved) {
+        saved.premium_plan = plan || null;
+        saved.premium_until = untilIso || null;
+        localStorage.setItem(USER_KEY, JSON.stringify(saved));
+      }
+    } catch {}
+    syncGlobalPremiumRing(untilIso || null);
+  };
+
+  setInterval(() => syncGlobalPremiumRing(), 1000);
+
   function renderAuthState(user) {
     if (user && user.username) {
       authBtn.style.display = "none";
@@ -63,10 +156,12 @@
       avatarLetter.textContent = firstChar;
       menuUsername.textContent = user.username;
       menuEmail.textContent = user.email || "";
+      syncGlobalPremiumRing(user.premium_until || null);
     } else {
       avatarWrap.style.display = "none";
       avatarMenu.classList.remove("open");
       authBtn.style.display = "inline-flex";
+      syncGlobalPremiumRing(null);
     }
     if (window.YTPQuota && typeof window.YTPQuota.refreshStatus === "function") window.YTPQuota.refreshStatus();
     window.dispatchEvent(new CustomEvent("ytp:auth-change", { detail: { user: user || null } }));

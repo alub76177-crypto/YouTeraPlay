@@ -99,7 +99,7 @@ router.post("/api/auth/login", async (req, res) => {
 
   try {
     const found = await pool.query(
-      "SELECT id, username, email, password_hash FROM users WHERE email = $1",
+      "SELECT id, username, email, password_hash, premium_plan, premium_until FROM users WHERE email = $1",
       [email]
     );
     if (!found.rows.length) {
@@ -111,7 +111,14 @@ router.post("/api/auth/login", async (req, res) => {
       return res.status(401).json({ ok: false, error: "Invalid login credentials" });
     }
 
-    const user = { id: row.id, username: row.username, email: row.email };
+    const isPrem = row.premium_until && new Date(row.premium_until).getTime() > Date.now();
+    const user = {
+      id: row.id,
+      username: row.username,
+      email: row.email,
+      premium_plan: isPrem ? row.premium_plan : null,
+      premium_until: isPrem ? row.premium_until : null
+    };
     const token = createAuthToken(user);
 
     logLine(`AUTH LOGIN: ${user.username} (${user.email})`);
@@ -129,10 +136,32 @@ router.get("/api/auth/me", async (req, res) => {
   if (!decoded) {
     return res.status(401).json({ ok: false, error: "Not logged in" });
   }
-  return res.json({
-    ok: true,
-    user: { id: decoded.id, username: decoded.username, email: decoded.email }
-  });
+  try {
+    const r = await pool.query(
+      "SELECT id, username, email, premium_plan, premium_until FROM users WHERE id = $1",
+      [decoded.id]
+    );
+    if (!r.rows.length) {
+      return res.status(401).json({ ok: false, error: "Not logged in" });
+    }
+    const row = r.rows[0];
+    const isPrem = row.premium_until && new Date(row.premium_until).getTime() > Date.now();
+    return res.json({
+      ok: true,
+      user: {
+        id: row.id,
+        username: row.username,
+        email: row.email,
+        premium_plan: isPrem ? row.premium_plan : null,
+        premium_until: isPrem ? row.premium_until : null
+      }
+    });
+  } catch (e) {
+    return res.json({
+      ok: true,
+      user: { id: decoded.id, username: decoded.username, email: decoded.email, premium_plan: null, premium_until: null }
+    });
+  }
 });
 
 module.exports = router;
