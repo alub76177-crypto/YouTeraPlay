@@ -543,6 +543,55 @@
             .checkin-day-label { font-size: 0.6rem; }
             .checkin-day-val { font-size: 0.68rem; }
         }
+        .reward-stage-inner {
+            position: relative;
+            width: 100%;
+            max-width: 720px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .reward-balance-box {
+            position: absolute;
+            left: 16px;
+            top: 50%;
+            transform: translateY(-50%);
+            display: flex;
+            flex-direction: column;
+            align-items: flex-start;
+            text-align: left;
+            z-index: 2;
+        }
+        .reward-balance-label {
+            font-size: 0.78rem;
+            font-weight: 600;
+            color: #94a3b8;
+            letter-spacing: 0.2px;
+            line-height: 1.2;
+        }
+        body.light-theme .reward-balance-label {
+            color: #475569;
+        }
+        .reward-balance-value {
+            margin-top: 2px;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 1.95rem;
+            font-weight: 800;
+            color: #f8fafc;
+            line-height: 1.05;
+            letter-spacing: -0.5px;
+            font-variant-numeric: tabular-nums;
+        }
+        body.light-theme .reward-balance-value {
+            color: #0f172a;
+        }
+        @media (max-width: 360px) {
+            .reward-balance-box { left: 10px; }
+            .reward-balance-label { font-size: 0.72rem; }
+            .reward-balance-value { font-size: 1.65rem; }
+        }
     </style>
     <link rel="icon" type="image/png" href="/static/logo.png">
 
@@ -874,8 +923,14 @@
 
 <main class="rewards-page" style="width:100%;">
     <section class="reward-stage-wrap" aria-label="Reward Coin Showcase">
-        <div class="reward-coin-halo">
-            <img src="/static/coin.png" alt="YouTeraPlay Reward Coin" class="reward-coin-img">
+        <div class="reward-stage-inner">
+            <div class="reward-balance-box" aria-label="Available Coin Balance">
+                <span class="reward-balance-label">Your Coins</span>
+                <span class="reward-balance-value" id="userCoinBalance">300</span>
+            </div>
+            <div class="reward-coin-halo">
+                <img src="/static/coin.png" alt="YouTeraPlay Reward Coin" class="reward-coin-img">
+            </div>
         </div>
     </section>
 
