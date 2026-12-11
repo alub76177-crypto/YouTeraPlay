@@ -69,6 +69,7 @@
       authBtn.style.display = "inline-flex";
     }
     if (window.YTPQuota && typeof window.YTPQuota.refreshStatus === "function") window.YTPQuota.refreshStatus();
+    window.dispatchEvent(new CustomEvent("ytp:auth-change", { detail: { user: user || null } }));
   }
 
   function getSavedUser() {

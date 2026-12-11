@@ -356,6 +356,70 @@
             margin-top: 4px;
         }
         .drawer-footer { display: none; }
+        .rewards-page {
+            min-height: calc(100vh - 60px);
+            display: flex;
+            flex-direction: column;
+        }
+        .reward-body-slot {
+            width: 100%;
+            max-width: 720px;
+            margin: 0 auto;
+            padding: 24px 16px 88px;
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+        }
+        .reward-auth-notice {
+            position: fixed;
+            left: 50%;
+            bottom: max(12px, env(safe-area-inset-bottom));
+            transform: translateX(-50%);
+            width: calc(100% - 32px);
+            max-width: 688px;
+            z-index: 40;
+            padding: 8px 12px;
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 7px;
+            font-size: 0.78rem;
+            font-weight: 500;
+            line-height: 1.2;
+            box-shadow: 0 6px 18px rgba(0, 0, 0, 0.14);
+            transition: all 0.2s ease;
+        }
+        .reward-auth-notice span {
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .reward-auth-notice.is-guest {
+            background: #fef3c7;
+            border: 1px solid #f59e0b88;
+            color: #78350f;
+        }
+        .reward-auth-notice.is-guest svg {
+            stroke: #d97706;
+            flex-shrink: 0;
+        }
+        .reward-auth-notice.is-logged-in {
+            background: rgba(16, 185, 129, 0.16);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border: 1px solid rgba(16, 185, 129, 0.4);
+            color: #a7f3d0;
+        }
+        body.light-theme .reward-auth-notice.is-logged-in {
+            background: #ecfdf5;
+            border: 1px solid #6ee7b7;
+            color: #065f46;
+        }
+        .reward-auth-notice.is-logged-in svg {
+            stroke: #10b981;
+            flex-shrink: 0;
+        }
     </style>
     <link rel="icon" type="image/png" href="/static/logo.png">
 
@@ -422,6 +486,68 @@
             margin: 0 auto;
             padding: 24px 16px 40px;
             min-height: 36vh;
+        }
+    
+        .watch-reward-card {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            padding: 14px 16px;
+            border-radius: 16px;
+            background: linear-gradient(135deg, rgba(30, 30, 56, 0.92), rgba(20, 20, 40, 0.96));
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            box-shadow: 0 10px 26px rgba(0, 0, 0, 0.32);
+        }
+        body.light-theme .watch-reward-card {
+            background: linear-gradient(135deg, #ffffff, #f8fafc);
+            border: 1px solid rgba(15, 23, 42, 0.12);
+            box-shadow: 0 8px 22px rgba(15, 23, 42, 0.08);
+        }
+        .watch-reward-text {
+            display: inline-flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 6px;
+            font-size: 0.95rem;
+            font-weight: 600;
+            color: #f8fafc;
+            line-height: 1.35;
+        }
+        body.light-theme .watch-reward-text {
+            color: #0f172a;
+        }
+        .watch-reward-coin {
+            width: 21px;
+            height: 21px;
+            object-fit: contain;
+            display: inline-block;
+            vertical-align: middle;
+            flex-shrink: 0;
+        }
+        .watch-reward-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            padding: 9px 18px;
+            border: none;
+            border-radius: 11px;
+            background: linear-gradient(135deg, #f59e0b, #d97706);
+            color: #ffffff;
+            font-size: 0.85rem;
+            font-weight: 700;
+            letter-spacing: 0.2px;
+            cursor: pointer;
+            flex-shrink: 0;
+            box-shadow: 0 4px 14px rgba(245, 158, 11, 0.35);
+            transition: transform 0.15s ease, filter 0.15s ease;
+        }
+        .watch-reward-btn:hover {
+            filter: brightness(1.07);
+        }
+        .watch-reward-btn:active {
+            transform: scale(0.97);
         }
     </style>
 </head>
@@ -589,7 +715,16 @@
         </div>
     </section>
 
-    <section class="reward-body-slot" id="rewardBodySlot"></section>
+    <section class="reward-body-slot" id="rewardBodySlot">
+        <div class="watch-reward-card">
+            <div class="watch-reward-text">
+                <span>Watch ads to get 5</span>
+                <img src="/static/coin.png" alt="Coin" class="watch-reward-coin">
+            </div>
+            <button type="button" class="watch-reward-btn" id="watchRewardAdBtn">Watch</button>
+        </div>
+    </section>
+    <div id="rewardAuthNotice" class="reward-auth-notice is-guest" role="status"><svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg><span>Log in to save your coins permanently.</span></div>
 </main>
 
 <script>
@@ -644,6 +779,47 @@
             });
           }
         });
+      });
+    })();
+    </script>
+
+    <script>
+    (function () {
+      const notice = document.getElementById("rewardAuthNotice");
+      if (!notice) return;
+
+      const warnIcon = `<svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>`;
+      const checkIcon = `<svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>`;
+
+      function setTextSafe(container, prefix, boldName, suffix) {
+        container.textContent = "";
+        container.appendChild(document.createTextNode(prefix));
+        const b = document.createElement("strong");
+        b.textContent = boldName;
+        container.appendChild(b);
+        container.appendChild(document.createTextNode(suffix));
+      }
+
+      function updateRewardNotice(user) {
+        if (user && user.username) {
+          notice.className = "reward-auth-notice is-logged-in";
+          notice.innerHTML = checkIcon + "<span></span>";
+          setTextSafe(notice.querySelector("span"), "Welcome, ", user.username, "! Your coins are saved.");
+        } else {
+          notice.className = "reward-auth-notice is-guest";
+          notice.innerHTML = warnIcon + "<span>Log in to save your coins permanently.</span>";
+        }
+      }
+
+      let initialUser = null;
+      try {
+        const raw = localStorage.getItem("ytp_auth_user");
+        if (raw) initialUser = JSON.parse(raw);
+      } catch {}
+      updateRewardNotice(initialUser);
+
+      window.addEventListener("ytp:auth-change", (e) => {
+        updateRewardNotice(e.detail ? e.detail.user : null);
       });
     })();
     </script>
