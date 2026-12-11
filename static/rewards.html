@@ -1,13 +1,10 @@
 <!DOCTYPE html>
 <html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="theme-color" content="#090914">
+<head>                                                             <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">                                                        <meta name="theme-color" content="#090914">
     <title>Watch Ads & Get Reward - YouTeraPlay</title>
     <link rel="stylesheet" href="/static/style.css">
-    <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
-    <style>
+    <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>                                                            <style>
         .header { position: sticky; top: 0; z-index: 900; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: nowrap; background: rgba(13, 13, 26, 0.92); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
         .header-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
         .header-left .logo { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; font-size: 1.05rem; }
@@ -426,13 +423,13 @@
     <style>
         .reward-stage-wrap {
             width: 100%;
-            min-height: 46vh;
+            min-height: 24vh;
             display: flex;
             flex-direction: column;
             align-items: center;
             justify-content: center;
             position: relative;
-            padding: 28px 16px 24px;
+            padding: 14px 16px 14px;
             border-bottom: 1px solid rgba(255, 255, 255, 0.1);
             background: radial-gradient(circle at 50% 48%, rgba(250, 204, 21, 0.14), rgba(168, 85, 247, 0.06) 45%, transparent 72%);
             overflow: hidden;
@@ -443,8 +440,8 @@
         }
         .reward-coin-halo {
             position: relative;
-            width: min(210px, 50vw);
-            height: min(210px, 50vw);
+            width: min(138px, 34vw);
+            height: min(138px, 34vw);
             display: flex;
             align-items: center;
             justify-content: center;
@@ -487,39 +484,81 @@
             padding: 24px 16px 40px;
             min-height: 36vh;
         }
-    
+
         .watch-reward-card {
+            position: relative;
             display: flex;
             align-items: center;
             justify-content: space-between;
-            gap: 12px;
-            padding: 14px 16px;
+            gap: 14px;
+            padding: 15px 16px;
             border-radius: 16px;
-            background: linear-gradient(135deg, rgba(30, 30, 56, 0.92), rgba(20, 20, 40, 0.96));
-            border: 1px solid rgba(255, 255, 255, 0.12);
-            box-shadow: 0 10px 26px rgba(0, 0, 0, 0.32);
+            border: 1.5px solid transparent;
+            background:
+                linear-gradient(135deg, rgba(32, 28, 48, 0.96), rgba(22, 22, 38, 0.98)) padding-box,
+                linear-gradient(135deg, #a855f7, #f59e0b) border-box;
+            box-shadow: 0 10px 26px rgba(0, 0, 0, 0.28);
         }
         body.light-theme .watch-reward-card {
-            background: linear-gradient(135deg, #ffffff, #f8fafc);
-            border: 1px solid rgba(15, 23, 42, 0.12);
-            box-shadow: 0 8px 22px rgba(15, 23, 42, 0.08);
+            background:
+                linear-gradient(135deg, #fdf3e1 0%, #fef9ef 100%) padding-box,
+                linear-gradient(135deg, #9333ea 0%, #eab308 100%) border-box;
+            box-shadow: 0 6px 18px rgba(180, 130, 50, 0.12);
         }
-        .watch-reward-text {
+        .watch-reward-info {
+            display: flex;
+            flex-direction: column;
+            align-items: flex-start;
+            gap: 5px;
+            min-width: 0;
+        }
+        .daily-bonus-badge {
             display: inline-flex;
             align-items: center;
-            flex-wrap: wrap;
-            gap: 6px;
-            font-size: 0.95rem;
-            font-weight: 600;
-            color: #f8fafc;
-            line-height: 1.35;
+            gap: 4px;
+            padding: 3px 10px;
+            border-radius: 999px;
+            font-size: 0.68rem;
+            font-weight: 700;
+            letter-spacing: 0.45px;
+            text-transform: uppercase;
+            color: #fbbf24;
+            border: 1px solid transparent;
+            background:
+                linear-gradient(135deg, rgba(45, 36, 64, 0.95), rgba(38, 30, 54, 0.95)) padding-box,
+                linear-gradient(135deg, #a855f7, #f59e0b) border-box;
         }
-        body.light-theme .watch-reward-text {
+        body.light-theme .daily-bonus-badge {
+            color: #92400e;
+            background:
+                linear-gradient(135deg, #f6e7ff 0%, #fef3c7 100%) padding-box,
+                linear-gradient(135deg, #c084fc, #f59e0b) border-box;
+        }
+        .watch-reward-title {
+            font-size: 1.08rem;
+            font-weight: 800;
+            color: #f8fafc;
+            line-height: 1.2;
+            letter-spacing: -0.2px;
+        }
+        body.light-theme .watch-reward-title {
             color: #0f172a;
         }
+        .watch-reward-sub {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            font-size: 0.82rem;
+            font-weight: 500;
+            color: #cbd5e1;
+            line-height: 1.25;
+        }
+        body.light-theme .watch-reward-sub {
+            color: #475569;
+        }
         .watch-reward-coin {
-            width: 21px;
-            height: 21px;
+            width: 16px;
+            height: 16px;
             object-fit: contain;
             display: inline-block;
             vertical-align: middle;
@@ -529,22 +568,21 @@
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            gap: 6px;
-            padding: 9px 18px;
+            gap: 7px;
+            padding: 11px 18px;
             border: none;
-            border-radius: 11px;
-            background: linear-gradient(135deg, #f59e0b, #d97706);
+            border-radius: 12px;
+            background: linear-gradient(180deg, #f59e0b 0%, #d97706 100%);
             color: #ffffff;
-            font-size: 0.85rem;
+            font-size: 0.92rem;
             font-weight: 700;
-            letter-spacing: 0.2px;
             cursor: pointer;
             flex-shrink: 0;
-            box-shadow: 0 4px 14px rgba(245, 158, 11, 0.35);
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 4px 12px rgba(217, 119, 6, 0.35);
             transition: transform 0.15s ease, filter 0.15s ease;
         }
         .watch-reward-btn:hover {
-            filter: brightness(1.07);
+            filter: brightness(1.06);
         }
         .watch-reward-btn:active {
             transform: scale(0.97);
@@ -717,11 +755,18 @@
 
     <section class="reward-body-slot" id="rewardBodySlot">
         <div class="watch-reward-card">
-            <div class="watch-reward-text">
-                <span>Watch ads to get 5</span>
-                <img src="/static/coin.png" alt="Coin" class="watch-reward-coin">
+            <div class="watch-reward-info">
+                <span class="daily-bonus-badge">&#128293; DAILY BONUS</span>
+                <div class="watch-reward-title">Watch Video Ad</div>
+                <div class="watch-reward-sub">
+                    <span>+5 Coins per ad</span>
+                    <img src="/static/coin.png" alt="Coin" class="watch-reward-coin">
+                </div>
             </div>
-            <button type="button" class="watch-reward-btn" id="watchRewardAdBtn">Watch</button>
+            <button type="button" class="watch-reward-btn" id="watchRewardAdBtn">
+                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+                <span>Watch</span>
+            </button>
         </div>
     </section>
     <div id="rewardAuthNotice" class="reward-auth-notice is-guest" role="status"><svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg><span>Log in to save your coins permanently.</span></div>
