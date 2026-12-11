@@ -761,6 +761,242 @@
             .plan-features { font-size: 0.69rem; }
             .plan-redeem-btn { font-size: 0.73rem; padding: 7px 8px; }
         }
+        /* Right-side Premium Expiry Box opposite Your Coins */
+        .reward-expiry-box {
+            position: absolute;
+            right: 16px;
+            top: 50%;
+            transform: translateY(-50%);
+            display: none;
+            flex-direction: column;
+            align-items: flex-end;
+            text-align: right;
+            z-index: 2;
+            max-width: 34vw;
+        }
+        .reward-expiry-box.is-visible {
+            display: flex;
+        }
+        .reward-expiry-label {
+            font-size: 0.68rem;
+            font-weight: 700;
+            color: #fbbf24;
+            letter-spacing: 0.2px;
+            line-height: 1.2;
+        }
+        body.light-theme .reward-expiry-label {
+            color: #b45309;
+        }
+        .reward-expiry-value {
+            margin-top: 3px;
+            font-size: 0.92rem;
+            font-weight: 800;
+            color: #f8fafc;
+            line-height: 1.15;
+            font-variant-numeric: tabular-nums;
+            background: rgba(245, 158, 11, 0.14);
+            border: 1px solid rgba(251, 191, 36, 0.38);
+            padding: 3px 8px;
+            border-radius: 8px;
+            white-space: nowrap;
+        }
+        body.light-theme .reward-expiry-value {
+            color: #78350f;
+            background: #fef3c7;
+            border-color: #f59e0b;
+        }
+        @media (max-width: 360px) {
+            .reward-expiry-box { right: 10px; }
+            .reward-expiry-label { font-size: 0.62rem; }
+            .reward-expiry-value { font-size: 0.8rem; padding: 2px 6px; }
+        }
+
+        /* Premium Avatar Golden Circle + Crown Badge */
+        .user-avatar-btn.is-premium-avatar {
+            border: 2.5px solid #fbbf24 !important;
+            box-shadow: 0 0 0 3px rgba(251, 191, 36, 0.28), 0 0 16px rgba(245, 158, 11, 0.7) !important;
+        }
+        .avatar-crown-badge {
+            display: none;
+            position: absolute;
+            top: -12px;
+            left: 50%;
+            transform: translateX(-50%) rotate(-4deg);
+            width: 22px;
+            height: 22px;
+            pointer-events: none;
+            filter: drop-shadow(0 2px 6px rgba(245, 158, 11, 0.85));
+            z-index: 5;
+        }
+        .user-avatar-wrap.has-crown .avatar-crown-badge {
+            display: block;
+        }
+
+        /* Flying Center Crown Animation */
+        .flying-crown-stage {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 3000;
+        }
+        .flying-crown-el {
+            position: fixed;
+            left: 50%;
+            top: 50%;
+            width: 112px;
+            height: 112px;
+            transform: translate(-50%, -50%) scale(0.3);
+            opacity: 0;
+            filter: drop-shadow(0 0 24px rgba(251, 191, 36, 0.95)) drop-shadow(0 0 44px rgba(245, 158, 11, 0.75));
+            transition: transform 0.85s cubic-bezier(0.22, 1, 0.36, 1), left 0.85s cubic-bezier(0.22, 1, 0.36, 1), top 0.85s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease;
+        }
+
+        /* Plan Confirmation Modal (Sketch Style) */
+        .plan-modal-backdrop {
+            position: fixed;
+            inset: 0;
+            background: rgba(5, 5, 16, 0.78);
+            backdrop-filter: blur(6px);
+            -webkit-backdrop-filter: blur(6px);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: 18px;
+            z-index: 1500;
+        }
+        .plan-modal-backdrop.open {
+            display: flex;
+        }
+        .plan-modal-card {
+            position: relative;
+            width: 100%;
+            max-width: 340px;
+            min-height: 360px;
+            border-radius: 24px;
+            padding: 22px 20px 20px;
+            background: linear-gradient(180deg, #191930 0%, #101020 100%);
+            border: 1.5px solid rgba(251, 191, 36, 0.38);
+            box-shadow: 0 24px 55px rgba(0, 0, 0, 0.75), 0 0 28px rgba(139, 92, 246, 0.2);
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            text-align: center;
+            animation: planModalPop 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+        body.light-theme .plan-modal-card {
+            background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+            border-color: rgba(217, 119, 6, 0.45);
+            box-shadow: 0 22px 50px rgba(15, 23, 42, 0.22);
+        }
+        @keyframes planModalPop {
+            from { opacity: 0; transform: scale(0.92) translateY(8px); }
+            to { opacity: 1; transform: scale(1) translateY(0); }
+        }
+        .plan-modal-close {
+            position: absolute;
+            top: 14px;
+            right: 14px;
+            width: 30px;
+            height: 30px;
+            border-radius: 50%;
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            background: rgba(255, 255, 255, 0.06);
+            color: #cbd5e1;
+            font-size: 1rem;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        body.light-theme .plan-modal-close {
+            border-color: rgba(15, 23, 42, 0.12);
+            background: #f1f5f9;
+            color: #334155;
+        }
+        .plan-modal-duration {
+            display: inline-block;
+            align-self: center;
+            padding: 5px 14px;
+            border-radius: 999px;
+            background: linear-gradient(135deg, #7c3aed, #6d28d9);
+            color: #ffffff;
+            font-size: 0.74rem;
+            font-weight: 800;
+            letter-spacing: 0.5px;
+            text-transform: uppercase;
+        }
+        .plan-modal-card.is-popular .plan-modal-duration {
+            background: linear-gradient(135deg, #f59e0b, #d97706);
+        }
+        .plan-modal-title {
+            margin: 14px 0 4px;
+            font-size: 1.35rem;
+            font-weight: 800;
+            color: #f8fafc;
+        }
+        body.light-theme .plan-modal-title {
+            color: #0f172a;
+        }
+        .plan-modal-price {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            font-size: 1.05rem;
+            font-weight: 800;
+            color: #fbbf24;
+            margin-bottom: 14px;
+        }
+        body.light-theme .plan-modal-price {
+            color: #b45309;
+        }
+        .plan-modal-features {
+            list-style: none;
+            margin: 0 auto 18px;
+            padding: 12px 14px;
+            width: 100%;
+            border-radius: 14px;
+            background: rgba(255, 255, 255, 0.04);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            text-align: left;
+            font-size: 0.88rem;
+            color: #e2e8f0;
+        }
+        body.light-theme .plan-modal-features {
+            background: #f1f5f9;
+            border-color: rgba(15, 23, 42, 0.08);
+            color: #1e293b;
+        }
+        .plan-modal-features li {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .plan-modal-note {
+            font-size: 0.74rem;
+            color: #94a3b8;
+            margin-bottom: 12px;
+        }
+        .plan-modal-confirm-btn {
+            width: 100%;
+            padding: 12px 16px;
+            border: none;
+            border-radius: 999px;
+            background: linear-gradient(180deg, #fbbf24 0%, #d97706 100%);
+            color: #1f1600;
+            font-size: 0.96rem;
+            font-weight: 800;
+            letter-spacing: 0.2px;
+            cursor: pointer;
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 8px 20px rgba(217, 119, 6, 0.35);
+            transition: transform 0.15s ease, filter 0.15s ease;
+        }
+        .plan-modal-confirm-btn:hover { filter: brightness(1.06); }
+        .plan-modal-confirm-btn:active { transform: scale(0.97); }
+        .plan-modal-confirm-btn:disabled { opacity: 0.6; cursor: not-allowed; }
     </style>
     <link rel="icon" type="image/png" href="/static/logo.png">
 
@@ -1095,10 +1331,14 @@
         <div class="reward-stage-inner">
             <div class="reward-balance-box" aria-label="Available Coin Balance">
                 <span class="reward-balance-label">Your Coins</span>
-                <span class="reward-balance-value" id="userCoinBalance">300</span>
+                <span class="reward-balance-value" id="userCoinBalance">0</span>
             </div>
             <div class="reward-coin-halo">
                 <img src="/static/coin.png" alt="YouTeraPlay Reward Coin" class="reward-coin-img">
+            </div>
+            <div class="reward-expiry-box" id="rewardExpiryBox" aria-label="Premium Expiry Timer">
+                <span class="reward-expiry-label" id="rewardExpiryLabel">Expired After</span>
+                <span class="reward-expiry-value" id="rewardExpiryValue">--:--</span>
             </div>
         </div>
     </section>
@@ -1348,5 +1588,26 @@
       });
     })();
     </script>
+
+<div class="plan-modal-backdrop" id="planConfirmBackdrop" role="dialog" aria-modal="true" aria-labelledby="planModalTitle">
+    <div class="plan-modal-card" id="planModalCard">
+        <button type="button" class="plan-modal-close" id="planModalCloseBtn" aria-label="Close">&times;</button>
+        <div>
+            <span class="plan-modal-duration" id="planModalDuration">24 HOURS</span>
+            <h3 class="plan-modal-title" id="planModalTitle">Starter Pass</h3>
+            <div class="plan-modal-price">
+                <span id="planModalCost">50</span>
+                <img src="/static/coin.png" alt="Coin" style="width:18px;height:18px;object-fit:contain;">
+            </div>
+            <ul class="plan-modal-features" id="planModalFeatures"></ul>
+        </div>
+        <div>
+            <div class="plan-modal-note" id="planModalNote">Active plan duration stacks automatically if already active.</div>
+            <button type="button" class="plan-modal-confirm-btn" id="planModalConfirmBtn">Redeem</button>
+        </div>
+    </div>
+</div>
+
+    <script src="/static/rewards.js"></script>
 </body>
 </html>

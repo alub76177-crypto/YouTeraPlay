@@ -15,6 +15,16 @@ async function initDb() {
   `);
 
   await pool.query(`
+    ALTER TABLE users
+      ADD COLUMN IF NOT EXISTS coins INTEGER NOT NULL DEFAULT 0,
+      ADD COLUMN IF NOT EXISTS checkin_day INTEGER NOT NULL DEFAULT 1,
+      ADD COLUMN IF NOT EXISTS last_checkin_at TIMESTAMPTZ,
+      ADD COLUMN IF NOT EXISTS premium_plan TEXT DEFAULT NULL,
+      ADD COLUMN IF NOT EXISTS premium_until TIMESTAMPTZ DEFAULT NULL;
+  `);
+
+
+  await pool.query(`
     CREATE TABLE IF NOT EXISTS thumbnails (
       id SERIAL PRIMARY KEY,
       surl TEXT UNIQUE NOT NULL,
