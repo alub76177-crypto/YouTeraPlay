@@ -11,7 +11,7 @@ const {
   signWorkerUrl
 } = require("../utils/helpers");
 const { resolveShare, resolveDlink } = require("../services/terabox");
-const { getQuotaState } = require("../services/quotaService");
+const { getQuotaState, getAuthUser } = require("../services/quotaService");
 const { fetchAllPlaylists } = require("../services/streamResolver");
 
 const router = express.Router();
@@ -249,6 +249,7 @@ router.get("/download", async (req, res) => {
     }
     logLine(`[DOWNLOAD] Served dlink | surl=${surl}`);
     const expTs = Math.floor(Date.now() / 1000) + Math.max(60, rows[0].rem || 3600);
+    try { const u = await getAuthUser(req); if (u && surl) { await pool.query("INSERT INTO watch_history (user_id, surl, watched_at) VALUES ($1, $2, NOW()) ON CONFLICT (user_id, surl) DO UPDATE SET watched_at = NOW()", [u.id, surl]); } } catch (_) {}
     return res.json({
       ok: true,
       surl,

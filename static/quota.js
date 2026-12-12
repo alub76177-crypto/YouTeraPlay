@@ -1,5 +1,38 @@
 (function () {
-  const TOKEN_KEY = "ytp_auth_token";
+  if (!window.__ytpHistoryFetchHooked) {
+    window.__ytpHistoryFetchHooked = true;
+    const _origFetch = window.fetch.bind(window);
+    window.fetch = async function (input, init) {
+      const res = await _origFetch(input, init);
+      try {
+        const reqUrl = typeof input === "string" ? input : (input && input.url) || "";
+        if (reqUrl.includes("/create") || reqUrl.includes("/api/quota/record")) {
+          const tok = localStorage.getItem("ytp_auth_token");
+          if (tok && res.ok) {
+            res.clone().json().then((data) => {
+              let surl = data && data.surl ? String(data.surl).trim() : "";
+              if (!surl) {
+                const uEl = document.getElementById("videoUrl");
+                const m1 = uEl && String(uEl.value || "").match(/\/s\/([A-Za-z0-9_-]+)/);
+                const m2 = location.search.match(/[?&]v=([A-Za-z0-9_-]+)/);
+                surl = (m1 && m1[1]) || (m2 && m2[1]) || "";
+              }
+              if (surl) {
+                _origFetch("/api/history", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json", Authorization: "Bearer " + tok },
+                  body: JSON.stringify({ surl })
+                }).catch(() => {});
+              }
+            }).catch(() => {});
+          }
+        }
+      } catch (_) {}
+      return res;
+    };
+  }
+
+    const TOKEN_KEY = "ytp_auth_token";
   const USER_KEY = "ytp_auth_user";
   const DEV_KEY = "ytp_device_id";
 
@@ -336,6 +369,19 @@
 
   async function recordSuccess(surl) {
     const clean = String(surl || "").trim();
+    let histSurl = clean;
+    if (!histSurl) {
+      const uEl = document.getElementById("videoUrl");
+      const m = uEl && String(uEl.value || "").match(/\/s\/([A-Za-z0-9_-]+)/);
+      if (m) histSurl = m[1];
+    }
+    if (histSurl && getToken()) {
+      fetch("/api/history", {
+        method: "POST",
+        headers: authHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({ surl: histSurl })
+      }).catch(() => {});
+    }
     if (clean && clean === lastRecordedSurl && state.used > 0) return;
     try {
       const r = await fetch("/api/quota/record", {

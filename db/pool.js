@@ -59,6 +59,16 @@ async function initDb() {
   await pool.query(`ALTER TABLE videos ADD COLUMN IF NOT EXISTS dlink TEXT DEFAULT '';`);
   await pool.query(`ALTER TABLE videos ADD COLUMN IF NOT EXISTS playlists_map JSONB DEFAULT '{}'::jsonb;`);
 
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS watch_history (
+      id SERIAL PRIMARY KEY,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      surl TEXT NOT NULL,
+      watched_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      UNIQUE (user_id, surl)
+    );
+  `);
+  await pool.query(`CREATE INDEX IF NOT EXISTS idx_watch_history_user_time ON watch_history (user_id, watched_at DESC);`);
   await pool.query(`CREATE INDEX IF NOT EXISTS idx_users_email ON users (email);`);
   await pool.query(`CREATE INDEX IF NOT EXISTS idx_videos_surl_exp ON videos (surl, expires_at);`);
   await pool.query(`CREATE INDEX IF NOT EXISTS idx_videos_token ON videos (token);`);
