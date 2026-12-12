@@ -70,6 +70,16 @@ async function getTextWithFinalUrl(url, cookie, referer) {
   }
 }
 
+function withBdclnd(cookie, randsk) {
+  if (!randsk) return cookie || "";
+  const base = String(cookie || "")
+    .replace(/(^|;)\s*BDCLND=[^;]*/gi, (m, g1) => (g1 ? g1 : ""))
+    .replace(/^\s*;+\s*/, "")
+    .replace(/\s*;+\s*$/, "")
+    .trim();
+  return base ? base + "; BDCLND=" + randsk : "BDCLND=" + randsk;
+}
+
 function pickFile(items, nameFilter = null, fsId = null) {
   const files = (items || []).filter(
     (o) => o && typeof o === "object" && String(o.isdir || "0") !== "1"
@@ -154,6 +164,64 @@ async function queryShortUrlInfo(domain, surl, cookie) {
   throw new Error(lastErr);
 }
 
+const jsTokenCache = new Map();
+const JS_TOKEN_TTL = 5 * 60 * 1000;
+
+function jsTokenWire(raw) {
+  if (!raw) return "";
+  const t = String(raw).trim();
+  if (!t) return "";
+  let m = t.match(/fn%28%22([^"%]{8,200})%22%29/i);
+  if (!m) m = t.match(/fn\\?\((?:\\?["']|&quot;|%22)\s*([^"'&\\%]{8,200})/i);
+  if (!m) m = t.match(/^([A-Za-z0-9_-]{8,200})$/);
+  if (!m) return "";
+  return `fn%28%22${m[1]}%22%29`;
+}
+
+async function fetchShareTokens(dom, surl, cookie) {
+  const cacheKey = dom + "|" + surl;
+  const cached = jsTokenCache.get(cacheKey);
+  if (cached && Date.now() - cached.at < JS_TOKEN_TTL) return cached.tokens;
+
+  const bare = String(surl || "").replace(/^1/, "");
+  const pages = [...new Set([
+    `https://${dom}/sharing/link?surl=${encodeURIComponent(surl)}`,
+    `https://${dom}/sharing/link?surl=${encodeURIComponent("1" + bare)}`,
+    `https://${dom}/wap/share/filelist?surl=${encodeURIComponent(surl)}`
+  ])];
+
+  const grab = async (pageUrl) => {
+    try {
+      const r = await fetchWithTimeout(
+        pageUrl,
+        { headers: { "User-Agent": UA_DESKTOP, Cookie: cookie }, redirect: "follow" },
+        6000
+      );
+      if (r.status !== 200) return null;
+      const html = await r.text();
+      const m =
+        html.match(/fn%28%22([^"%]{16,200})%22%29/i) ||
+        html.match(/fn\((?:&quot;|["'])\s*([^"'&]{16,200})/i) ||
+        html.match(/["']?jsToken["']?\s*[:=]\s*["']([^"']{16,300})["']/i);
+      const bdsM = html.match(/["']bdstoken["']\s*:\s*["']([^"']+)["']/i);
+      if (!m && !bdsM) return null;
+      return {
+        jsToken: jsTokenWire(m ? m[1] : ""),
+        bdstoken: bdsM ? bdsM[1] : ""
+      };
+    } catch {
+      return null;
+    }
+  };
+
+  const results = await Promise.all(pages.map(grab));
+  const tokens = results.find((t) => t && (t.jsToken || t.bdstoken)) || { jsToken: "", bdstoken: "" };
+  logLine(`jsToken=${tokens.jsToken ? "ok" : "miss"} bdstoken=${Boolean(tokens.bdstoken)} @${dom}`);
+
+  if (tokens.jsToken) jsTokenCache.set(cacheKey, { tokens, at: Date.now() });
+  return tokens;
+}
+
 async function resolveShare(shareUrl, cookie, nameFilter = null, fsId = null, pwd = null) {
   const surl = surlOf(shareUrl);
   if (!surl) return { data: null, err: "Share URL se surl nahi nikla" };
@@ -177,7 +245,7 @@ async function resolveShare(shareUrl, cookie, nameFilter = null, fsId = null, pw
     if (!v || v.errno !== 0 || !v.randsk) {
       return { data: null, err: "Share password verify nahi hua" };
     }
-    cookie = (cookie ? cookie + "; " : "") + "BDCLND=" + v.randsk;
+    cookie = withBdclnd(cookie, v.randsk);
   }
 
   let winner;
@@ -193,7 +261,7 @@ async function resolveShare(shareUrl, cookie, nameFilter = null, fsId = null, pw
   const uk = String(info.uk);
 
   if (info.randsk && !cookie.includes("BDCLND=")) {
-    cookie = cookie.replace(/;+\s*$/, "") + "; BDCLND=" + String(info.randsk);
+    cookie = withBdclnd(cookie, info.randsk);
   }
 
   let picked = pickFile(info.list, nameFilter, fsId);
@@ -221,6 +289,8 @@ async function resolveShare(shareUrl, cookie, nameFilter = null, fsId = null, pw
     return { data: null, err: "Share me koi file nahi mili" };
   }
 
+  const hasDirect = typeof picked.dlink === "string" && picked.dlink.startsWith("http");
+
   logLine(`resolved @${domain} | file=${String(picked.server_filename || "").slice(0, 35)}`);
 
   return {
@@ -232,33 +302,11 @@ async function resolveShare(shareUrl, cookie, nameFilter = null, fsId = null, pw
       timestamp: info.timestamp,
       cookie,
       picked,
-      list: srcList || []
+      list: srcList || [],
+      _tokensPromise: hasDirect ? null : fetchShareTokens(domain, surl, cookie)
     },
     err: null
   };
-}
-
-async function fetchShareTokens(dom, surl, cookie) {
-  try {
-    const pageUrl = `https://${dom}/wap/share/filelist?surl=${encodeURIComponent(surl)}`;
-    const r = await fetchWithTimeout(
-      pageUrl,
-      { headers: { "User-Agent": UA_DESKTOP, Cookie: cookie } },
-      5000
-    );
-    if (r.status !== 200) return { jsToken: "", bdstoken: "" };
-    const html = await r.text();
-    const jsM =
-      html.match(/fn%28%22([A-F0-9]{32,128})%22%29/i) ||
-      html.match(/jsToken\s*=\s*["']([^"']+)["']/i);
-    const bdsM = html.match(/["']bdstoken["']\s*:\s*["']([^"']+)["']/i);
-    return {
-      jsToken: jsM ? jsM[1] : "",
-      bdstoken: bdsM ? bdsM[1] : ""
-    };
-  } catch {
-    return { jsToken: "", bdstoken: "" };
-  }
 }
 
 async function resolveDlink(data, surl, cookie) {
@@ -271,51 +319,68 @@ async function resolveDlink(data, surl, cookie) {
   const referer = `https://${dom}/wap/share/filelist?surl=${surl}`;
   const fidStr = `[${data.picked.fs_id}]`;
 
-  const metaUrl =
-    `https://${dom}/api/filemetas?app_id=${APP_ID}&web=1&channel=dubox&clienttype=0` +
-    `&dlink=1&fsids=${encodeURIComponent(fidStr)}`;
+  let tokens = null;
+  try {
+    if (data._tokensPromise) tokens = await data._tokensPromise;
+  } catch {}
+  if (!tokens || typeof tokens !== "object") {
+    tokens = await fetchShareTokens(dom, surl, activeCookie);
+  }
+  if (!tokens || typeof tokens !== "object") tokens = { jsToken: "", bdstoken: "" };
 
-  const [metaRes, tokens] = await Promise.all([
-    getJson(metaUrl, activeCookie, referer, 5000),
-    fetchShareTokens(dom, surl, activeCookie)
-  ]);
+  const jsTokenQ = tokens.jsToken ? `&jsToken=${tokens.jsToken}` : "";
 
-  logLine(`DLINK metaRes: errno=${metaRes?.errno} jsToken=${Boolean(tokens.jsToken)}`);
-  if (metaRes && metaRes.errno === 0 && Array.isArray(metaRes.info) && metaRes.info[0]?.dlink) {
-    return metaRes.info[0].dlink;
+  async function tryFilemetas() {
+    const metaUrl =
+      `https://${dom}/api/filemetas?app_id=${APP_ID}&web=1&channel=dubox&clienttype=0` +
+      `&dlink=1&fsids=${encodeURIComponent(fidStr)}${jsTokenQ}`;
+    return getJson(metaUrl, activeCookie, referer, 5000);
   }
 
-  const dp = Math.floor(400000000000000000 + Math.random() * 500000000000000000);
-  let postUrl =
-    `https://${dom}/share/download?app_id=${APP_ID}&web=1&channel=dubox&clienttype=0` +
-    `&jsToken=${encodeURIComponent(tokens.jsToken)}&dp-logid=${dp}`;
-  if (tokens.bdstoken) postUrl += `&bdstoken=${encodeURIComponent(tokens.bdstoken)}`;
+  async function tryPostDownload() {
+    const dp = Math.floor(400000000000000000 + Math.random() * 500000000000000000);
+    let postUrl =
+      `https://${dom}/share/download?app_id=${APP_ID}&web=1&channel=dubox&clienttype=0` +
+      `&jsToken=${tokens.jsToken}&dp-logid=${dp}`;
+    if (tokens.bdstoken) postUrl += `&bdstoken=${encodeURIComponent(tokens.bdstoken)}`;
 
-  const postRes = await postFormJson(
-    postUrl,
-    {
-      encrypt: "0",
-      product: "share",
-      uk: String(data.uk),
-      primaryid: String(data.shareid),
-      fid_list: fidStr,
-      sign: String(data.sign || ""),
-      timestamp: String(data.timestamp || "")
-    },
-    activeCookie,
-    referer,
-    5000
+    return postFormJson(
+      postUrl,
+      {
+        encrypt: "0",
+        product: "share",
+        uk: String(data.uk),
+        primaryid: String(data.shareid),
+        fid_list: fidStr,
+        sign: String(data.sign || ""),
+        timestamp: String(data.timestamp || "")
+      },
+      activeCookie,
+      referer,
+      5000
+    );
+  }
+
+  function dlinkOf(res) {
+    if (!res || res.errno !== 0) return null;
+    if (typeof res.dlink === "string" && res.dlink.startsWith("http")) return res.dlink;
+    if (Array.isArray(res.list) && res.list[0] && typeof res.list[0].dlink === "string") {
+      return res.list[0].dlink;
+    }
+    if (Array.isArray(res.info) && res.info[0] && typeof res.info[0].dlink === "string") {
+      return res.info[0].dlink;
+    }
+    return null;
+  }
+
+  const [postRes, metaRes] = await Promise.all([tryPostDownload(), tryFilemetas()]);
+  const dlink = dlinkOf(postRes) || dlinkOf(metaRes);
+
+  logLine(
+    `DLINK post errno=${postRes && postRes.errno} msg=${(postRes && postRes.errmsg) || ""} | meta errno=${metaRes && metaRes.errno} | ${dlink ? "dlink mila" : "dlink fail"}`
   );
 
-  logLine(`DLINK postRes: errno=${postRes?.errno} msg=${postRes?.errmsg || ""}`);
-  if (postRes && postRes.errno === 0) {
-    if (typeof postRes.dlink === "string" && postRes.dlink.startsWith("http")) return postRes.dlink;
-    if (Array.isArray(postRes.list) && postRes.list[0] && typeof postRes.list[0].dlink === "string") {
-      return postRes.list[0].dlink;
-    }
-  }
-
-  return "";
+  return dlink || "";
 }
 
 module.exports = {
