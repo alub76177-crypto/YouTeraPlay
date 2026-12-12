@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <meta name="theme-color" content="#090914">
     <title>YouTeraPlay - Your Videos, Your Player</title>
     <link rel="stylesheet" href="/static/style.css">
@@ -356,7 +356,26 @@
             margin-top: 4px;
         }
         .drawer-footer { display: none; }
-    </style>
+    html, body {
+        max-width: 100%;
+        overflow-x: hidden;
+    }
+    .container, .player-section, .video-info {
+        max-width: 100%;
+        min-width: 0;
+    }
+    .video-info > div {
+        min-width: 0;
+        flex: 1 1 100%;
+    }
+    #videoTitle {
+        white-space: normal !important;
+        overflow-wrap: anywhere !important;
+        word-break: break-word !important;
+        line-height: 1.38;
+        max-width: 100%;
+    }
+  </style>
     <link rel="icon" type="image/png" href="/static/logo.png">
 </head>
 <body>
