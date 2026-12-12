@@ -1,3 +1,4 @@
+const { getUserEntitlementsById, decodeBearerUser } = require("../services/quotaService");
 const express = require("express");
 const { pool } = require("../db/pool");
 const { cookieHeader, PLAYLIST_TTL } = require("../config/env");
@@ -78,23 +79,33 @@ async function handleCreate(req, res) {
 
       logLine(`[CACHED URL] surl=${surl} | file="${existing.title || surl}" | rem=${rem}s`);
 
+      const _uCached = decodeBearerUser(req);
+      const _entCached = await getUserEntitlementsById(_uCached && _uCached.id);
+      const _allowHdCached = Boolean(_entCached.hdUnlocked);
+      const _safePlayCached = !_allowHdCached && (existing.default_quality === "M3U8_AUTO_1080" || existing.default_quality === "M3U8_AUTO_720")
+        ? (existing.url_480 || existing.url_360 || playUrl)
+        : playUrl;
       return res.json({
         ok: true,
         reused: true,
+        tier: _entCached.tier,
+        hd_unlocked: _allowHdCached,
+        downloads_unlocked: Boolean(_entCached.downloadsUnlocked),
         surl,
         play_url: playUrl,
         token: `${existing.token}.m3u8`,
         file: existing.title || surl,
         size_mb: Number(existing.size_mb || 0),
         quality: qPref && existing[`url_${qPref}`] ? `M3U8_AUTO_${qPref}` : existing.default_quality,
+        play_url: _safePlayCached,
         qualities: {
-          "1080": existing.url_1080,
-          "720": existing.url_720,
+          "1080": _allowHdCached ? existing.url_1080 : "",
+          "720": _allowHdCached ? existing.url_720 : "",
           "480": existing.url_480,
           "360": existing.url_360
         },
-        dlink: existing.dlink || "",
-        download_url: downloadUrl,
+        dlink: _entCached.downloadsUnlocked ? (existing.dlink || "") : "",
+        download_url: _entCached.downloadsUnlocked ? downloadUrl : "",
         duration_s: existing.duration_s || 0,
         thumbnail_url: existing.thumbnail_url || "",
         expires_in_seconds: rem,
@@ -205,18 +216,33 @@ async function handleCreate(req, res) {
     const foundQs = Object.keys(pl.validMap).join(",");
     logLine(`[NEW URL] surl=${surl} | file="${fileName}" | qualities=[${foundQs}] | dlink=${Boolean(rawDlink)} | time=${elapsed}s`);
 
+    const _uFresh = decodeBearerUser(req);
+    const _entFresh = await getUserEntitlementsById(_uFresh && _uFresh.id);
+    const _allowHdFresh = Boolean(_entFresh.hdUnlocked);
+    const _safeQUrls = {
+      "1080": _allowHdFresh ? qUrls["1080"] : "",
+      "720": _allowHdFresh ? qUrls["720"] : "",
+      "480": qUrls["480"],
+      "360": qUrls["360"]
+    };
+    const _safePlayFresh = !_allowHdFresh && (pl.defaultQuality === "M3U8_AUTO_1080" || pl.defaultQuality === "M3U8_AUTO_720")
+      ? (qUrls["480"] || qUrls["360"] || playUrl)
+      : playUrl;
     res.json({
       ok: true,
       reused: false,
+      tier: _entFresh.tier,
+      hd_unlocked: _allowHdFresh,
+      downloads_unlocked: Boolean(_entFresh.downloadsUnlocked),
       surl,
-      play_url: playUrl,
+      play_url: _safePlayFresh,
       token: `${pl.defaultToken}.m3u8`,
       file: fileName,
       size_mb: sizeMb,
-      quality: pl.defaultQuality,
-      qualities: qUrls,
-      dlink: rawDlink || "",
-      download_url: downloadUrl,
+      quality: !_allowHdFresh && (pl.defaultQuality === "M3U8_AUTO_1080" || pl.defaultQuality === "M3U8_AUTO_720") ? (qUrls["480"] ? "M3U8_AUTO_480" : "M3U8_AUTO_360") : pl.defaultQuality,
+      qualities: _safeQUrls,
+      dlink: _entFresh.downloadsUnlocked ? (rawDlink || "") : "",
+      download_url: _entFresh.downloadsUnlocked ? downloadUrl : "",
       segments: pl.segments,
       duration_s: pl.duration,
       thumbnail_url: rawThumb,

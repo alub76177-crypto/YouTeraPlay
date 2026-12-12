@@ -4,7 +4,7 @@ const { SIGN_SECRET } = require("../config/env");
 
 const GUEST_LIMIT = 10;
 const USER_LIMIT = 35;
-const WINDOW_SECONDS = 6 * 3600; // 6 hours from first play in window
+const WINDOW_SECONDS = 6 * 3600;
 
 let tableReady = false;
 
@@ -20,6 +20,11 @@ async function ensureQuotaTable() {
     )
   `);
   await pool.query(`ALTER TABLE play_quotas ALTER COLUMN window_started_at DROP NOT NULL`).catch(() => {});
+  await pool.query(`
+    ALTER TABLE users
+      ADD COLUMN IF NOT EXISTS all_access_until TIMESTAMPTZ,
+      ADD COLUMN IF NOT EXISTS starter_until TIMESTAMPTZ
+  `).catch(() => {});
   tableReady = true;
 }
 
@@ -39,6 +44,49 @@ function decodeBearerUser(req) {
   }
 }
 
+async function getUserEntitlementsById(userId) {
+  if (!userId) {
+    return { tier: "free", unlimitedPlays: false, adFree: false, hdUnlocked: false, downloadsUnlocked: false };
+  }
+  await ensureQuotaTable();
+  const { rows } = await pool.query(
+    "SELECT premium_plan, premium_until, all_access_until, starter_until FROM users WHERE id = $1",
+    [userId]
+  );
+  if (!rows.length) {
+    return { tier: "free", unlimitedPlays: false, adFree: false, hdUnlocked: false, downloadsUnlocked: false };
+  }
+  const r = rows[0];
+  const now = Date.now();
+  const allAccessMs = r.all_access_until ? new Date(r.all_access_until).getTime() : 0;
+  const starterMs = r.starter_until ? new Date(r.starter_until).getTime() : 0;
+  const legacyMs = r.premium_until ? new Date(r.premium_until).getTime() : 0;
+
+  if (allAccessMs > now || (legacyMs > now && r.premium_plan !== "Starter Pass" && !starterMs)) {
+    return {
+      tier: "all_access",
+      premiumPlan: r.premium_plan || "All-Access Pro",
+      premiumUntil: new Date(allAccessMs || legacyMs).toISOString(),
+      unlimitedPlays: true,
+      adFree: true,
+      hdUnlocked: true,
+      downloadsUnlocked: true
+    };
+  }
+  if (starterMs > now || (legacyMs > now && r.premium_plan === "Starter Pass")) {
+    return {
+      tier: "starter",
+      premiumPlan: "Starter Pass (24h)",
+      premiumUntil: new Date(starterMs || legacyMs).toISOString(),
+      unlimitedPlays: true,
+      adFree: true,
+      hdUnlocked: false,
+      downloadsUnlocked: false
+    };
+  }
+  return { tier: "free", unlimitedPlays: false, adFree: false, hdUnlocked: false, downloadsUnlocked: false };
+}
+
 function normalizeIp(raw) {
   let ip = String(raw || "").trim();
   if (ip.startsWith("::ffff:")) ip = ip.slice(7);
@@ -47,7 +95,7 @@ function normalizeIp(raw) {
 
 function parseCookieDid(req) {
   const raw = req.get("cookie") || "";
-  const m = raw.match(/(?:^|;\s*)ytp_did=([^;]+)/);
+  const m = raw.match(/(?:^|;s*)ytp_did=([^;]+)/);
   return m ? decodeURIComponent(m[1]).trim().slice(0, 64) : "";
 }
 
@@ -92,6 +140,20 @@ function getIdentity(req) {
 async function getQuotaState(req) {
   await ensureQuotaTable();
   const id = getIdentity(req);
+  const ent = await getUserEntitlementsById(id.userId);
+
+  if (ent.unlimitedPlays) {
+    return {
+      role: "premium",
+      used: 0,
+      limit: 999999,
+      remaining: 999999,
+      exceeded: false,
+      reset_in_seconds: 0,
+      ...ent
+    };
+  }
+
   const { rows } = await pool.query(
     `SELECT quota_key, used_count, last_surl,
             CASE WHEN window_started_at IS NULL THEN NULL
@@ -108,7 +170,8 @@ async function getQuotaState(req) {
       limit: id.limit,
       remaining: id.limit,
       exceeded: false,
-      reset_in_seconds: 0
+      reset_in_seconds: 0,
+      ...ent
     };
   }
 
@@ -149,7 +212,8 @@ async function getQuotaState(req) {
       limit: id.limit,
       remaining: id.limit,
       exceeded: false,
-      reset_in_seconds: 0
+      reset_in_seconds: 0,
+      ...ent
     };
   }
 
@@ -159,20 +223,33 @@ async function getQuotaState(req) {
     limit: id.limit,
     remaining: Math.max(0, id.limit - maxUsed),
     exceeded: maxUsed >= id.limit,
-    reset_in_seconds: activeRemSec
+    reset_in_seconds: activeRemSec,
+    ...ent
   };
 }
 
 async function recordSuccessfulPlay(req, surl = "") {
   await ensureQuotaTable();
   const id = getIdentity(req);
+  const ent = await getUserEntitlementsById(id.userId);
+  if (ent.unlimitedPlays) {
+    return {
+      role: "premium",
+      used: 0,
+      limit: 999999,
+      remaining: 999999,
+      exceeded: false,
+      reset_in_seconds: 0,
+      ...ent
+    };
+  }
+
   const cleanSurl = String(surl || "").trim().slice(0, 120);
   const current = await getQuotaState(req);
   if (current.exceeded) {
     return current;
   }
 
-  // Do not double-count quota on quality switch or replay of the same video
   if (cleanSurl && current.used > 0) {
     const prev = await pool.query(
       "SELECT last_surl FROM play_quotas WHERE quota_key = ANY($1::text[]) AND used_count > 0",
@@ -209,8 +286,9 @@ async function recordSuccessfulPlay(req, surl = "") {
     limit: id.limit,
     remaining: Math.max(0, id.limit - nextUsed),
     exceeded: hitLimitNow,
-    reset_in_seconds: remSec
+    reset_in_seconds: remSec,
+    ...ent
   };
 }
 
-module.exports = { getQuotaState, recordSuccessfulPlay };
+module.exports = { getQuotaState, recordSuccessfulPlay, getUserEntitlementsById, decodeBearerUser };
