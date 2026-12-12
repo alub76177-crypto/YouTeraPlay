@@ -70,16 +70,6 @@ async function getTextWithFinalUrl(url, cookie, referer) {
   }
 }
 
-function withBdclnd(cookie, randsk) {
-  if (!randsk) return cookie || "";
-  const base = String(cookie || "")
-    .replace(/(^|;)\s*BDCLND=[^;]*/gi, (m, g1) => (g1 ? g1 : ""))
-    .replace(/^\s*;+\s*/, "")
-    .replace(/\s*;+\s*$/, "")
-    .trim();
-  return base ? base + "; BDCLND=" + randsk : "BDCLND=" + randsk;
-}
-
 function pickFile(items, nameFilter = null, fsId = null) {
   const files = (items || []).filter(
     (o) => o && typeof o === "object" && String(o.isdir || "0") !== "1"
@@ -164,64 +154,6 @@ async function queryShortUrlInfo(domain, surl, cookie) {
   throw new Error(lastErr);
 }
 
-const jsTokenCache = new Map();
-const JS_TOKEN_TTL = 5 * 60 * 1000;
-
-function jsTokenWire(raw) {
-  if (!raw) return "";
-  const t = String(raw).trim();
-  if (!t) return "";
-  let m = t.match(/fn%28%22([^"%]{8,200})%22%29/i);
-  if (!m) m = t.match(/fn\\?\((?:\\?["']|&quot;|%22)\s*([^"'&\\%]{8,200})/i);
-  if (!m) m = t.match(/^([A-Za-z0-9_-]{8,200})$/);
-  if (!m) return "";
-  return `fn%28%22${m[1]}%22%29`;
-}
-
-async function fetchShareTokens(dom, surl, cookie) {
-  const cacheKey = dom + "|" + surl;
-  const cached = jsTokenCache.get(cacheKey);
-  if (cached && Date.now() - cached.at < JS_TOKEN_TTL) return cached.tokens;
-
-  const bare = String(surl || "").replace(/^1/, "");
-  const pages = [...new Set([
-    `https://${dom}/sharing/link?surl=${encodeURIComponent(surl)}`,
-    `https://${dom}/sharing/link?surl=${encodeURIComponent("1" + bare)}`,
-    `https://${dom}/wap/share/filelist?surl=${encodeURIComponent(surl)}`
-  ])];
-
-  const grab = async (pageUrl) => {
-    try {
-      const r = await fetchWithTimeout(
-        pageUrl,
-        { headers: { "User-Agent": UA_DESKTOP, Cookie: cookie }, redirect: "follow" },
-        6000
-      );
-      if (r.status !== 200) return null;
-      const html = await r.text();
-      const m =
-        html.match(/fn%28%22([^"%]{16,200})%22%29/i) ||
-        html.match(/fn\((?:&quot;|["'])\s*([^"'&]{16,200})/i) ||
-        html.match(/["']?jsToken["']?\s*[:=]\s*["']([^"']{16,300})["']/i);
-      const bdsM = html.match(/["']bdstoken["']\s*:\s*["']([^"']+)["']/i);
-      if (!m && !bdsM) return null;
-      return {
-        jsToken: jsTokenWire(m ? m[1] : ""),
-        bdstoken: bdsM ? bdsM[1] : ""
-      };
-    } catch {
-      return null;
-    }
-  };
-
-  const results = await Promise.all(pages.map(grab));
-  const tokens = results.find((t) => t && (t.jsToken || t.bdstoken)) || { jsToken: "", bdstoken: "" };
-  logLine(`jsToken=${tokens.jsToken ? "ok" : "miss"} bdstoken=${Boolean(tokens.bdstoken)} @${dom}`);
-
-  if (tokens.jsToken) jsTokenCache.set(cacheKey, { tokens, at: Date.now() });
-  return tokens;
-}
-
 async function resolveShare(shareUrl, cookie, nameFilter = null, fsId = null, pwd = null) {
   const surl = surlOf(shareUrl);
   if (!surl) return { data: null, err: "Share URL se surl nahi nikla" };
@@ -245,7 +177,7 @@ async function resolveShare(shareUrl, cookie, nameFilter = null, fsId = null, pw
     if (!v || v.errno !== 0 || !v.randsk) {
       return { data: null, err: "Share password verify nahi hua" };
     }
-    cookie = withBdclnd(cookie, v.randsk);
+    cookie = (cookie ? cookie + "; " : "") + "BDCLND=" + v.randsk;
   }
 
   let winner;
@@ -253,7 +185,7 @@ async function resolveShare(shareUrl, cookie, nameFilter = null, fsId = null, pw
     winner = await Promise.any(domains.map((dom) => queryShortUrlInfo(dom, surl, cookie)));
   } catch (aggErr) {
     const firstMsg = aggErr?.errors?.[0]?.message || "shorturlinfo fail";
-    return { data: null, err: `TeraBox error (${firstMsg}) — share invalid ya cookie expire hai` };
+    return { data: null, err: `TeraBox error (${firstMsg}) 鈥� share invalid ya cookie expire hai` };
   }
 
   const { domain, info } = winner;
@@ -261,7 +193,7 @@ async function resolveShare(shareUrl, cookie, nameFilter = null, fsId = null, pw
   const uk = String(info.uk);
 
   if (info.randsk && !cookie.includes("BDCLND=")) {
-    cookie = withBdclnd(cookie, info.randsk);
+    cookie = cookie.replace(/;+\s*$/, "") + "; BDCLND=" + String(info.randsk);
   }
 
   let picked = pickFile(info.list, nameFilter, fsId);
@@ -289,8 +221,6 @@ async function resolveShare(shareUrl, cookie, nameFilter = null, fsId = null, pw
     return { data: null, err: "Share me koi file nahi mili" };
   }
 
-  const hasDirect = typeof picked.dlink === "string" && picked.dlink.startsWith("http");
-
   logLine(`resolved @${domain} | file=${String(picked.server_filename || "").slice(0, 35)}`);
 
   return {
@@ -302,101 +232,36 @@ async function resolveShare(shareUrl, cookie, nameFilter = null, fsId = null, pw
       timestamp: info.timestamp,
       cookie,
       picked,
-      list: srcList || [],
-      randsk: info.randsk || null,
-      _tokensPromise: hasDirect ? null : fetchShareTokens(domain, surl, cookie)
+      list: srcList || []
     },
     err: null
   };
 }
 
-function isVerifyBlocked(res) {
-  if (!res) return false;
-  if (res.errno === 400310 || res.errno === 400810) return true;
-  return String(res.errmsg || "").includes("verify_v2");
+async function fetchShareTokens(dom, surl, cookie) {
+  try {
+    const pageUrl = `https://${dom}/wap/share/filelist?surl=${encodeURIComponent(surl)}`;
+    const r = await fetchWithTimeout(
+      pageUrl,
+      { headers: { "User-Agent": UA_DESKTOP, Cookie: cookie } },
+      5000
+    );
+    if (r.status !== 200) return { jsToken: "", bdstoken: "" };
+    const html = await r.text();
+    const jsM =
+      html.match(/fn%28%22([A-F0-9]{32,128})%22%29/i) ||
+      html.match(/jsToken\s*=\s*["']([^"']+)["']/i);
+    const bdsM = html.match(/["']bdstoken["']\s*:\s*["']([^"']+)["']/i);
+    return {
+      jsToken: jsM ? jsM[1] : "",
+      bdstoken: bdsM ? bdsM[1] : ""
+    };
+  } catch {
+    return { jsToken: "", bdstoken: "" };
+  }
 }
 
-async function saveToAccountDlink(data, surl, activeCookie, opts) {
-  const dom = data.domain || "dm.terabox.app";
-  const referer = `https://${dom}/wap/share/filelist?surl=${surl}`;
-  const sekey = data.randsk ? decodeURIComponent(String(data.randsk)) : "";
-  if (!sekey) {
-    logLine("SAVE2ACCT skip: randsk nahi mila");
-    return null;
-  }
-
-  const doms = [...new Set([dom, "dm.1024tera.com", "dm.terabox.app", "www.terabox.app", "www.1024terabox.com"])];
-  let selfUk = null;
-  let acctDom = dom;
-  for (const d of doms) {
-    const home = await getJson(
-      `https://${d}/api/home/info?app_id=${APP_ID}&web=1&channel=dubox&clienttype=0&needinfo=1`,
-      activeCookie,
-      referer,
-      6000
-    );
-    if (home && home.data && home.data.uk) {
-      selfUk = String(home.data.uk);
-      acctDom = d;
-      break;
-    }
-  }
-  if (!selfUk) {
-    logLine("SAVE2ACCT home/info fail sab domains pe");
-    return null;
-  }
-
-  const savePath = opts.savePath || "/FromTeraBox";
-  const tr = await postFormJson(
-    `https://${acctDom}/share/transfer?app_id=${APP_ID}&web=1&channel=dubox&clienttype=0`,
-    {
-      sekey,
-      shareid: String(data.shareid),
-      from: String(data.uk),
-      to: selfUk,
-      fid_list: `[${data.picked.fs_id}]`,
-      path: savePath
-    },
-    activeCookie,
-    referer,
-    8000
-  );
-  logLine(`SAVE2ACCT transfer errno=${tr && tr.errno} msg=${(tr && tr.errmsg) || ""}`);
-  if (!tr || tr.errno !== 0) return null;
-
-  const name = String(data.picked.server_filename || "");
-  const cand = tr.info && tr.info[0];
-  const candPath = cand && ((cand.to && cand.to.path) || cand.path || "");
-  let savedPath = "";
-  if (candPath && name && candPath.endsWith("/" + name)) savedPath = candPath;
-  else if (candPath) savedPath = candPath + "/" + name;
-  else savedPath = savePath + "/" + name;
-  const target = encodeURIComponent(JSON.stringify([savedPath]));
-  const fm = await getJson(
-    `https://${acctDom}/api/filemetas?app_id=${APP_ID}&web=1&channel=dubox&clienttype=0` +
-      `&dlink=1&origin=dlna&target=${target}`,
-    activeCookie,
-    referer,
-    8000
-  );
-  const it = fm && Array.isArray(fm.info) && fm.info[0];
-  const dlink = it && typeof it.dlink === "string" && it.dlink.startsWith("http") ? it.dlink : null;
-  logLine(`SAVE2ACCT filemetas errno=${fm && fm.errno} dlink=${dlink ? "ok" : "miss"}`);
-
-  if (opts.deleteAfter !== false && savedPath) {
-    const del = await postFormJson(
-      `https://${acctDom}/api/filemanager?app_id=${APP_ID}&web=1&channel=dubox&clienttype=0&op=delete`,
-      { filelist: JSON.stringify([savedPath]) },
-      activeCookie,
-      referer,
-      6000
-    );
-    logLine(`SAVE2ACCT cleanup errno=${del && del.errno}`);
-  }
-  return dlink;
-}
-
-async function resolveDlink(data, surl, cookie, opts = {}) {
+async function resolveDlink(data, surl, cookie) {
   if (data.picked && typeof data.picked.dlink === "string" && data.picked.dlink.startsWith("http")) {
     return data.picked.dlink;
   }
@@ -406,34 +271,29 @@ async function resolveDlink(data, surl, cookie, opts = {}) {
   const referer = `https://${dom}/wap/share/filelist?surl=${surl}`;
   const fidStr = `[${data.picked.fs_id}]`;
 
-  let tokens = null;
-  try {
-    if (data._tokensPromise) tokens = await data._tokensPromise;
-  } catch {}
-  if (!tokens || typeof tokens !== "object") {
-    tokens = await fetchShareTokens(dom, surl, activeCookie);
-  }
-  if (!tokens || typeof tokens !== "object") tokens = { jsToken: "", bdstoken: "" };
+  const metaUrl =
+    `https://${dom}/api/filemetas?app_id=${APP_ID}&web=1&channel=dubox&clienttype=0` +
+    `&dlink=1&fsids=${encodeURIComponent(fidStr)}`;
 
-  const verifyParam = opts.verifyParamName || "verify_v2";
+  const [metaRes, tokens] = await Promise.all([
+    getJson(metaUrl, activeCookie, referer, 5000),
+    fetchShareTokens(dom, surl, activeCookie)
+  ]);
 
-  async function tryFilemetas(tk) {
-    const q = tk.jsToken ? `&jsToken=${tk.jsToken}` : "";
-    const metaUrl =
-      `https://${dom}/api/filemetas?app_id=${APP_ID}&web=1&channel=dubox&clienttype=0` +
-      `&dlink=1&fsids=${encodeURIComponent(fidStr)}${q}`;
-    return getJson(metaUrl, activeCookie, referer, 5000);
+  logLine(`DLINK metaRes: errno=${metaRes?.errno} jsToken=${Boolean(tokens.jsToken)}`);
+  if (metaRes && metaRes.errno === 0 && Array.isArray(metaRes.info) && metaRes.info[0]?.dlink) {
+    return metaRes.info[0].dlink;
   }
 
-  async function tryPostDownload(tk) {
-    const dp = Math.floor(400000000000000000 + Math.random() * 500000000000000000);
-    let postUrl =
-      `https://${dom}/share/download?app_id=${APP_ID}&web=1&channel=dubox&clienttype=0` +
-      `&jsToken=${tk.jsToken}&dp-logid=${dp}`;
-    if (tk.bdstoken) postUrl += `&bdstoken=${encodeURIComponent(tk.bdstoken)}`;
-    if (opts.verifyToken) postUrl += `&${verifyParam}=${encodeURIComponent(opts.verifyToken)}`;
+  const dp = Math.floor(400000000000000000 + Math.random() * 500000000000000000);
+  let postUrl =
+    `https://${dom}/share/download?app_id=${APP_ID}&web=1&channel=dubox&clienttype=0` +
+    `&jsToken=${encodeURIComponent(tokens.jsToken)}&dp-logid=${dp}`;
+  if (tokens.bdstoken) postUrl += `&bdstoken=${encodeURIComponent(tokens.bdstoken)}`;
 
-    const form = {
+  const postRes = await postFormJson(
+    postUrl,
+    {
       encrypt: "0",
       product: "share",
       uk: String(data.uk),
@@ -441,61 +301,21 @@ async function resolveDlink(data, surl, cookie, opts = {}) {
       fid_list: fidStr,
       sign: String(data.sign || ""),
       timestamp: String(data.timestamp || "")
-    };
-    if (opts.verifyToken) form[verifyParam] = String(opts.verifyToken);
-    return postFormJson(postUrl, form, activeCookie, referer, 5000);
-  }
-
-  function dlinkOf(res) {
-    if (!res || res.errno !== 0) return null;
-    if (typeof res.dlink === "string" && res.dlink.startsWith("http")) return res.dlink;
-    if (Array.isArray(res.list) && res.list[0] && typeof res.list[0].dlink === "string") {
-      return res.list[0].dlink;
-    }
-    if (Array.isArray(res.info) && res.info[0] && typeof res.info[0].dlink === "string") {
-      return res.info[0].dlink;
-    }
-    return null;
-  }
-
-  let postRes = null;
-  let metaRes = null;
-  let dlink = null;
-  for (let attempt = 0; attempt < 2 && !dlink; attempt++) {
-    if (attempt === 1) {
-      jsTokenCache.delete(dom + "|" + surl);
-      tokens = await fetchShareTokens(dom, surl, activeCookie);
-      if (!tokens || typeof tokens !== "object") tokens = { jsToken: "", bdstoken: "" };
-    }
-    const [pR, mR] = await Promise.all([tryPostDownload(tokens), tryFilemetas(tokens)]);
-    postRes = pR;
-    metaRes = mR;
-    dlink = dlinkOf(pR) || dlinkOf(mR);
-    if (!(pR && (pR.errno === 4000023 || pR.errno === 450016))) break;
-  }
-
-  logLine(
-    `DLINK post errno=${postRes && postRes.errno} msg=${(postRes && postRes.errmsg) || ""} | meta errno=${metaRes && metaRes.errno} | ${dlink ? "dlink mila" : "dlink fail"}`
+    },
+    activeCookie,
+    referer,
+    5000
   );
 
-  if (!dlink && (isVerifyBlocked(postRes) || isVerifyBlocked(metaRes))) {
-    logLine(
-      "DLINK BLOCKED: TeraBox verify_v2 (slider captcha risk-control session/account pe hai) — browser me ek baar slider solve karke fresh cookie lagao, ya opts.verifyToken / opts.saveToAccount use karo"
-    );
-    if (opts.saveToAccount) {
-      const sd = await saveToAccountDlink(data, surl, activeCookie, opts);
-      if (sd) return sd;
-      logLine("DLINK saveToAccount fallback bhi blocked/fail");
+  logLine(`DLINK postRes: errno=${postRes?.errno} msg=${postRes?.errmsg || ""}`);
+  if (postRes && postRes.errno === 0) {
+    if (typeof postRes.dlink === "string" && postRes.dlink.startsWith("http")) return postRes.dlink;
+    if (Array.isArray(postRes.list) && postRes.list[0] && typeof postRes.list[0].dlink === "string") {
+      return postRes.list[0].dlink;
     }
-    return "";
   }
 
-  if (!dlink && opts.saveToAccount) {
-    const sd = await saveToAccountDlink(data, surl, activeCookie, opts);
-    if (sd) return sd;
-  }
-
-  return dlink || "";
+  return "";
 }
 
 module.exports = {
