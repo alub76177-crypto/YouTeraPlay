@@ -649,8 +649,11 @@
                 if (typeof window.openAuthModal === "function") {
                     window.openAuthModal("login");
                 } else {
-                    const authBtn = document.querySelector("#drawerFooter button");
-                    if (authBtn) authBtn.click();
+                    const m = document.getElementById("authModal");
+                    const b = document.querySelector("#drawerFooter button");
+                    if (m) { m.classList.add("open"); }
+                    else if (b) { b.click(); }
+                    else { window.location.href = "/?login=1"; }
                 }
             });
         }
