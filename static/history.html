@@ -414,6 +414,18 @@
 
     
         .topbar .logo-text { display: inline !important; }
+            .section-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+        .clear-hist-btn { display: none; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 10px; border: 1px solid rgba(244,63,94,0.38); background: rgba(244,63,94,0.12); color: #fb7185; font-size: 13px; font-weight: 600; cursor: pointer; flex-shrink: 0; transition: all .18s ease; }
+        .clear-hist-btn:hover { background: rgba(244,63,94,0.2); }
+        .ytp-confirm-backdrop { position: fixed; inset: 0; background: rgba(2,6,23,0.72); backdrop-filter: blur(4px); display: none; align-items: center; justify-content: center; padding: 18px; z-index: 9999; }
+        .ytp-confirm-backdrop.open { display: flex; }
+        .ytp-confirm-card { width: 100%; max-width: 340px; background: #131326; color: #f8fafc; border: 1px solid rgba(148,163,184,0.22); border-radius: 16px; padding: 20px; box-shadow: 0 20px 45px rgba(0,0,0,0.55); }
+        .ytp-confirm-card h3 { margin: 0 0 8px; font-size: 17px; font-weight: 700; }
+        .ytp-confirm-card p { margin: 0 0 18px; font-size: 13.5px; line-height: 1.5; color: #94a3b8; }
+        .ytp-confirm-actions { display: flex; justify-content: flex-end; gap: 10px; }
+        .ytp-confirm-cancel { padding: 8px 14px; border-radius: 10px; border: 1px solid rgba(148,163,184,0.25); background: transparent; color: #e2e8f0; font-weight: 600; font-size: 13.5px; cursor: pointer; }
+        .ytp-confirm-ok { padding: 8px 16px; border-radius: 10px; border: none; background: #e11d48; color: #fff; font-weight: 600; font-size: 13.5px; cursor: pointer; }
+        .ytp-confirm-ok:disabled { opacity: 0.6; cursor: not-allowed; }
     </style>
     <link rel="icon" type="image/png" href="/static/logo.png">
 </head>
@@ -436,6 +448,17 @@
     
     <div class="topbar-end"></div>
 </header>
+
+<div class="ytp-confirm-backdrop" id="clearConfirmModal" role="dialog" aria-modal="true" aria-labelledby="clearConfirmTitle">
+    <div class="ytp-confirm-card">
+        <h3 id="clearConfirmTitle">Clear watch history?</h3>
+        <p>Your entire watch history will be permanently deleted. This action cannot be undone.</p>
+        <div class="ytp-confirm-actions">
+            <button type="button" class="ytp-confirm-cancel" id="clearCancelBtn">Cancel</button>
+            <button type="button" class="ytp-confirm-ok" id="clearConfirmOkBtn">Clear all</button>
+        </div>
+    </div>
+</div>
 
 <div class="drawer-backdrop" id="drawerBackdrop"></div>
 
@@ -558,6 +581,16 @@
         <div class="feed-inner">
             <div class="section-head">
                 <h2 class="section-title" id="sectionTitle">Your history <small id="countLabel"></small></h2>
+                <button type="button" class="clear-hist-btn" id="clearHistoryBtn" aria-label="Clear watch history">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <polyline points="3 6 5 6 21 6"></polyline>
+                        <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
+                        <path d="M10 11v6"></path>
+                        <path d="M14 11v6"></path>
+                        <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"></path>
+                    </svg>
+                    <span>Clear history</span>
+                </button>
             </div>
             <div class="grid" id="grid" aria-live="polite"></div>
             <div class="state" id="state" hidden></div>
@@ -640,8 +673,55 @@
         stateBox.hidden = false;
     }
 
+    const clearHistBtn = $("clearHistoryBtn");
+    const clearModal = $("clearConfirmModal");
+    const clearCancelBtn = $("clearCancelBtn");
+    const clearOkBtn = $("clearConfirmOkBtn");
+
+    function updateClearBtnVisibility() {
+        if (!clearHistBtn) return;
+        const canClear = status === "ready" && Array.isArray(videos) && videos.length > 0;
+        clearHistBtn.style.display = canClear ? "inline-flex" : "none";
+    }
+
+    if (clearHistBtn && clearModal) {
+        clearHistBtn.addEventListener("click", () => {
+            clearModal.classList.add("open");
+        });
+        clearCancelBtn.addEventListener("click", () => {
+            clearModal.classList.remove("open");
+        });
+        clearModal.addEventListener("click", (e) => {
+            if (e.target === clearModal) clearModal.classList.remove("open");
+        });
+        clearOkBtn.addEventListener("click", async () => {
+            const tok = localStorage.getItem("ytp_auth_token") || "";
+            if (!tok) return;
+            clearOkBtn.disabled = true;
+            clearOkBtn.textContent = "Clearing...";
+            try {
+                const r = await fetch("/api/history", {
+                    method: "DELETE",
+                    headers: { Authorization: "Bearer " + tok }
+                });
+                const d = await r.json();
+                if (d && d.ok) {
+                    videos = [];
+                    current = null;
+                    page.classList.remove("watching");
+                    try { history.replaceState(null, "", "/history"); } catch (_) {}
+                    clearModal.classList.remove("open");
+                    render();
+                }
+            } catch (_) {}
+            clearOkBtn.disabled = false;
+            clearOkBtn.textContent = "Clear all";
+        });
+    }
+
     function render() {
         sectionTitle.firstChild.nodeValue = "Your history ";
+        updateClearBtnVisibility();
         if (status === "loading") return showSkeleton();
         if (status === "login_required") {
             countLabel.textContent = "";

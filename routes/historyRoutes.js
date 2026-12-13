@@ -102,4 +102,19 @@ router.post("/api/history", async (req, res) => {
   }
 });
 
+router.delete("/api/history", async (req, res) => {
+  try {
+    const user = getUserFromRequest(req);
+    if (!user) {
+      return res.status(401).json({ ok: false, code: "LOGIN_REQUIRED", error: "Login required" });
+    }
+    await pool.query("DELETE FROM watch_history WHERE user_id = $1", [user.id]);
+    logLine(`HISTORY CLEARED | user_id=${user.id}`);
+    return res.json({ ok: true });
+  } catch (e) {
+    logLine(`HISTORY DELETE error: ${e.message}`);
+    return res.status(500).json({ ok: false, error: "Unable to clear watch history" });
+  }
+});
+
 module.exports = router;
