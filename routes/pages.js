@@ -28,6 +28,18 @@ router.get(["/history", "/history/"], (req, res) => {
   res.sendFile(path.join(staticDir, "history.html"));
 });
 
+router.get("/privacy", (req, res) => {
+  res.sendFile(path.join(staticDir, "privacy.html"));
+});
+
+router.get("/terms", (req, res) => {
+  res.sendFile(path.join(staticDir, "terms.html"));
+});
+
+router.get("/dmca", (req, res) => {
+  res.sendFile(path.join(staticDir, "dmca.html"));
+});
+
 // Old URL -> new URL (keeps old bookmarks/links working, incl. ?v=...)
 router.get(["/trending", "/trending/"], (req, res) => {
   const qs = req.url.includes("?") ? req.url.slice(req.url.indexOf("?")) : "";
