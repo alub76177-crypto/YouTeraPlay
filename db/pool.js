@@ -60,6 +60,14 @@ async function initDb() {
   await pool.query(`ALTER TABLE videos ADD COLUMN IF NOT EXISTS playlists_map JSONB DEFAULT '{}'::jsonb;`);
 
   await pool.query(`
+    CREATE TABLE IF NOT EXISTS bookmarks (
+      user_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      surl TEXT NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      PRIMARY KEY (user_id, surl)
+    );
+    CREATE INDEX IF NOT EXISTS idx_bookmarks_user_created ON bookmarks (user_id, created_at DESC);
+
     CREATE TABLE IF NOT EXISTS watch_history (
       id SERIAL PRIMARY KEY,
       user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,

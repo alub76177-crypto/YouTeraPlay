@@ -566,7 +566,11 @@
     <section class="player-section">
         <div class="player-heading">
             <h2>Video Player</h2>
-            <span class="live-badge">● READY</span>
+            <button type="button" id="homeBookmarkBtn" title="Bookmark video" aria-label="Bookmark video" style="display:none;align-items:center;justify-content:center;width:36px;height:36px;border-radius:10px;border:1px solid rgba(148,163,184,0.28);background:rgba(148,163,184,0.1);color:inherit;cursor:pointer;transition:all .18s ease;">
+                <svg id="homeBookmarkIcon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />
+                </svg>
+            </button>
         </div>
 
         <div class="video-container" id="videoContainer">
@@ -663,5 +667,117 @@
       });
     })();
     </script>
+
+<script>
+(function () {
+  const btn = document.getElementById("homeBookmarkBtn");
+  const icon = document.getElementById("homeBookmarkIcon");
+  const video = document.getElementById("videoPlayer");
+  const urlInput = document.getElementById("videoUrl");
+  if (!btn || !icon || !video) return;
+
+  let currentSurl = "";
+  let savedSet = new Set();
+
+  function getTok() {
+    return localStorage.getItem("ytp_auth_token") || "";
+  }
+
+  function extractSurl() {
+    if (currentSurl) return currentSurl;
+    const raw = (urlInput && urlInput.value) || "";
+    const m = String(raw).match(/\/s\/([A-Za-z0-9_-]+)/);
+    if (m) return m[1];
+    const q = new URLSearchParams(location.search).get("v");
+    return q ? q.trim() : "";
+  }
+
+  function paintIcon(isSaved) {
+    if (isSaved) {
+      icon.setAttribute("fill", "#a855f7");
+      icon.setAttribute("stroke", "#a855f7");
+      btn.style.borderColor = "rgba(168, 85, 247, 0.55)";
+      btn.style.background = "rgba(168, 85, 247, 0.16)";
+    } else {
+      icon.setAttribute("fill", "none");
+      icon.setAttribute("stroke", "currentColor");
+      btn.style.borderColor = "rgba(148, 163, 184, 0.28)";
+      btn.style.background = "rgba(148, 163, 184, 0.1)";
+    }
+  }
+
+  function showIfReady() {
+    const tok = getTok();
+    const surl = extractSurl();
+    if (!tok || !surl) {
+      btn.style.display = "none";
+      return;
+    }
+    currentSurl = surl;
+    btn.style.display = "inline-flex";
+    paintIcon(savedSet.has(surl));
+  }
+
+  async function syncSavedIds() {
+    const tok = getTok();
+    if (!tok) {
+      btn.style.display = "none";
+      return;
+    }
+    try {
+      const r = await fetch("/api/bookmarks/ids", { headers: { Authorization: "Bearer " + tok } });
+      const d = await r.json();
+      if (d && d.ok) savedSet = new Set(d.surls || []);
+      showIfReady();
+    } catch (_) {}
+  }
+
+  // Capture surl directly from /create API response as well
+  const _origFetch = window.fetch.bind(window);
+  window.fetch = async function (input, init) {
+    const res = await _origFetch(input, init);
+    try {
+      const u = typeof input === "string" ? input : (input && input.url) || "";
+      if (u.includes("/create") && res.ok) {
+        res.clone().json().then((d) => {
+          if (d && d.surl) {
+            currentSurl = String(d.surl).trim();
+            showIfReady();
+          }
+        }).catch(() => {});
+      }
+    } catch (_) {}
+    return res;
+  };
+
+  video.addEventListener("playing", showIfReady);
+  video.addEventListener("loadedmetadata", showIfReady);
+  video.addEventListener("timeupdate", () => { if (btn.style.display === "none") showIfReady(); });
+
+  btn.addEventListener("click", async () => {
+    const tok = getTok();
+    const surl = extractSurl();
+    if (!tok || !surl) return;
+    btn.disabled = true;
+    try {
+      const r = await fetch("/api/bookmarks/toggle", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: "Bearer " + tok },
+        body: JSON.stringify({ surl })
+      });
+      const d = await r.json();
+      if (d && d.ok) {
+        if (d.bookmarked) savedSet.add(surl);
+        else savedSet.delete(surl);
+        paintIcon(d.bookmarked);
+      }
+    } catch (_) {}
+    btn.disabled = false;
+  });
+
+  syncSavedIds();
+  window.addEventListener("storage", syncSavedIds);
+})();
+</script>
 </body>
 </html>

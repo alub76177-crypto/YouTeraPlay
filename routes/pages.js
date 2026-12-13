@@ -18,6 +18,11 @@ router.get(["/rewards", "/rewards/"], (req, res) => {
   res.sendFile(path.join(staticDir, "rewards.html"));
 });
 
+router.get(["/bookmarks", "/bookmarks/"], (req, res) => {
+  res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
+  res.sendFile(path.join(staticDir, "bookmarks.html"));
+});
+
 router.get(["/history", "/history/"], (req, res) => {
   res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
   res.sendFile(path.join(staticDir, "history.html"));

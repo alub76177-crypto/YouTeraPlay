@@ -412,6 +412,9 @@
         .filter-box { width: 18px; height: 18px; border-radius: 5px; border: 1.5px solid var(--muted); display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 800; color: #fff; flex-shrink: 0; }
         .filter-opt.checked .filter-box { background: #a855f7; border-color: #a855f7; }
 
+            .ytp-meta-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+        .ytp-pub-bm-btn { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 8px; border: 1px solid rgba(148,163,184,0.22); background: rgba(148,163,184,0.08); color: inherit; cursor: pointer; flex-shrink: 0; padding: 0; }
+        .ytp-pub-bm-btn.is-saved { border-color: rgba(168,85,247,0.55); background: rgba(168,85,247,0.16); color: #a855f7; }
     </style>
     <link rel="icon" type="image/png" href="/static/logo.png">
 </head>
@@ -638,6 +641,57 @@
         return t || "Untitled video";
     }
     const metaText = (v) => [fmtViews(v.views), fmtSize(v.size_mb)].filter(Boolean).join(" · ");
+    let bookmarkedIds = new Set();
+    const getAuthTok = () => localStorage.getItem("ytp_auth_token") || "";
+    function makeBookmarkBtn(surl) {
+        if (!getAuthTok() || !surl) return null;
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "ytp-pub-bm-btn" + (bookmarkedIds.has(surl) ? " is-saved" : "");
+        b.title = "Bookmark video";
+        b.setAttribute("aria-label", "Bookmark video");
+        b.dataset.bmSurl = surl;
+        const saved = bookmarkedIds.has(surl);
+        b.innerHTML = '<svg width="15" height="15" viewBox="0 0 24 24" fill="' + (saved ? '#a855f7' : 'none') + '" stroke="' + (saved ? '#a855f7' : 'currentColor') + '" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>';
+        b.addEventListener("click", async (ev) => {
+            ev.stopPropagation();
+            ev.preventDefault();
+            const tok = getAuthTok();
+            if (!tok) return;
+            b.disabled = true;
+            try {
+                const res = await fetch("/api/bookmarks/toggle", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json", Authorization: "Bearer " + tok },
+                    body: JSON.stringify({ surl })
+                });
+                const data = await res.json();
+                if (data && data.ok) {
+                    if (data.bookmarked) bookmarkedIds.add(surl);
+                    else bookmarkedIds.delete(surl);
+                    document.querySelectorAll('[data-bm-surl="' + surl + '"]').forEach((el) => {
+                        el.classList.toggle("is-saved", data.bookmarked);
+                        const svg = el.querySelector("svg");
+                        if (svg) {
+                            svg.setAttribute("fill", data.bookmarked ? "#a855f7" : "none");
+                            svg.setAttribute("stroke", data.bookmarked ? "#a855f7" : "currentColor");
+                        }
+                    });
+                }
+            } catch (_) {}
+            b.disabled = false;
+        });
+        return b;
+    }
+    async function loadBookmarkIds() {
+        const tok = getAuthTok();
+        if (!tok) { bookmarkedIds = new Set(); return; }
+        try {
+            const r = await fetch("/api/bookmarks/ids", { headers: { Authorization: "Bearer " + tok } });
+            const d = await r.json();
+            if (d && d.ok) bookmarkedIds = new Set(d.surls || []);
+        } catch (_) {}
+    }
 
     /* ---------- Rendering ---------- */
     function buildCard(v) {
@@ -662,7 +716,11 @@
         if (d) thumb.append(el("span", "dur", d));
 
         const info = el("div", "ci");
-        info.append(el("h3", "", cleanTitle(v.title)), el("p", "", metaText(v)));
+        const metaRow = el("div", "ytp-meta-row");
+        metaRow.append(el("p", "", metaText(v)));
+        const bmBtn = makeBookmarkBtn(v.surl);
+        if (bmBtn) metaRow.append(bmBtn);
+        info.append(el("h3", "", cleanTitle(v.title)), metaRow);
         card.append(thumb, info);
         return card;
     }
@@ -828,7 +886,12 @@
         page.classList.add("watching");
         lockedTitle = cleanTitle(v.title);
         titleEl.textContent = lockedTitle;
-        $("videoMeta").textContent = metaText(v);
+        const vMeta = $("videoMeta");
+        vMeta.textContent = "";
+        vMeta.classList.add("ytp-meta-row");
+        vMeta.append(el("span", "", metaText(v)));
+        const activeBm = makeBookmarkBtn(v.surl);
+        if (activeBm) vMeta.append(activeBm);
         statusEl.hidden = true;
         document.title = lockedTitle + " - YouTeraPlay";
         // qualities known for cached videos -> player.js builds the settings (quality) menu from them
@@ -951,7 +1014,8 @@
             }
         }
     }
-    load();
+    loadBookmarkIds().then(() => { load(); });
+    window.addEventListener("storage", () => { loadBookmarkIds().then(() => { if (typeof render === "function") render(); }); });
 })();
 </script>
 
