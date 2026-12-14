@@ -52,14 +52,15 @@
     const st = document.createElement("style");
     st.id = "ytpAdsStyle";
     st.textContent = `
-      .ytp-ad-back{position:fixed;inset:0;z-index:2147483000;background:rgba(2,6,23,.88);display:flex;align-items:center;justify-content:center;padding:12px}
-      .ytp-ad-card{width:100%;max-width:560px;background:#0f172a;color:#e2e8f0;border:1px solid rgba(148,163,184,.3);border-radius:16px;overflow:hidden;display:flex;flex-direction:column}
-      .ytp-ad-head{display:flex;justify-content:space-between;align-items:center;padding:10px 14px;font-size:.85rem}
+      .ytp-ad-back{position:fixed;top:0;left:0;right:0;bottom:0;width:100vw;height:100vh;height:100dvh;z-index:2147483000;background:#000;display:flex;margin:0;padding:0}
+      .ytp-ad-card{width:100%;height:100%;background:#000;color:#e2e8f0;display:flex;flex-direction:column;border:0;border-radius:0;overflow:hidden}
+      .ytp-ad-head{display:flex;justify-content:space-between;align-items:center;padding:10px 14px;padding-top:calc(10px + env(safe-area-inset-top,0px));font-size:.85rem;background:rgba(15,23,42,.92)}
       .ytp-ad-tag{background:#334155;border-radius:6px;padding:2px 8px;font-size:.72rem;letter-spacing:.04em}
       .ytp-ad-x{background:transparent;border:1px solid rgba(148,163,184,.35);color:inherit;border-radius:8px;padding:4px 10px;cursor:pointer}
-      .ytp-ad-slot{position:relative;width:100%;aspect-ratio:16/9;background:#000}
-      .ytp-ad-slot iframe,.ytp-ad-slot video{position:absolute;inset:0;width:100%;height:100%;border:0;background:#000}
-      .ytp-ad-foot{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 14px}
+      .ytp-ad-slot{position:relative;flex:1 1 auto;min-height:0;width:100%;background:#000}
+      .ytp-ad-slot iframe,.ytp-ad-slot video{position:absolute;top:0;left:0;width:100%;height:100%;border:0;background:#000}
+      .ytp-ad-slot video{object-fit:contain}
+      .ytp-ad-foot{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 14px;padding-bottom:calc(12px + env(safe-area-inset-bottom,0px));background:rgba(15,23,42,.92)}
       .ytp-ad-msg{font-size:.85rem;color:#94a3b8}
       .ytp-ad-go{background:linear-gradient(135deg,#7c3aed,#a855f7);color:#fff;border:0;border-radius:10px;padding:9px 18px;font-weight:600;cursor:pointer}
       .ytp-ad-go[disabled]{opacity:.45;cursor:not-allowed}
@@ -150,6 +151,10 @@
       card.appendChild(foot);
       back.appendChild(card);
       document.body.appendChild(back);
+      // Browser ka real fullscreen bhi try karte hain (player pehle se fullscreen ho to ad uske upar dikhe)
+      try {
+        if (back.requestFullscreen) back.requestFullscreen({ navigationUI: "hide" }).catch(() => {});
+      } catch (_) {}
 
       let left = minSec;
       let done = false;
@@ -170,6 +175,9 @@
         if (done) return;
         done = true;
         clearInterval(timer);
+        try {
+          if (document.fullscreenElement === back && document.exitFullscreen) document.exitFullscreen().catch(() => {});
+        } catch (_) {}
         back.remove();
         resolve(result);
       }
