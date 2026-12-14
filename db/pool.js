@@ -80,6 +80,24 @@ async function initDb() {
   await pool.query(`CREATE INDEX IF NOT EXISTS idx_users_email ON users (email);`);
   await pool.query(`CREATE INDEX IF NOT EXISTS idx_videos_surl_exp ON videos (surl, expires_at);`);
   await pool.query(`CREATE INDEX IF NOT EXISTS idx_videos_token ON videos (token);`);
+
+  // Queries mein use hota hai par pehle kahin create nahi hota tha
+  await pool.query(`ALTER TABLE thumbnails ADD COLUMN IF NOT EXISTS last_viewed_at TIMESTAMPTZ;`);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS ad_sessions (
+      nonce TEXT PRIMARY KEY,
+      owner TEXT NOT NULL,
+      user_id INTEGER,
+      purpose TEXT NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      postback_at TIMESTAMPTZ,
+      completed_at TIMESTAMPTZ,
+      pass_used_at TIMESTAMPTZ
+    );
+    CREATE INDEX IF NOT EXISTS idx_ad_sessions_owner ON ad_sessions (owner, created_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_ad_sessions_user_purpose ON ad_sessions (user_id, purpose, completed_at);
+  `);
 }
 
 module.exports = { pool, initDb };
